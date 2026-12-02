@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<full-backup-content>
+    <!-- Android 9–11: include only preferences, and only with client-side encryption. -->
+    <include domain="sharedpref" path="." requireFlags="clientSideEncryption" />
+</full-backup-content>

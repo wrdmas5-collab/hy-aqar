@@ -1,0 +1,90 @@
+{
+  "project_info": {
+    "project_number": "960269964659",
+    "project_id": "hy-aqar",
+    "storage_bucket": "hy-aqar.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:960269964659:android:b2062f092a562bcb8fe106",
+        "android_client_info": {
+          "package_name": "com.example.hy_aqar"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "960269964659-4g100q84btahijn1ij0i15iaiu6a1s17.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.example.hy_aqar",
+            "certificate_hash": "5e8f16062ea3cd2c4a0d547876baa6f38cabf625"
+          }
+        },
+        {
+          "client_id": "960269964659-6q7dpg469mibr1si6cfvv1cmeoo6klvq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBBCSKD5XNWMLVyxg7dNp-afxsptdtN9_k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "960269964659-6q7dpg469mibr1si6cfvv1cmeoo6klvq.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "960269964659-to4vdisfu200jh9ailecji7g3tdvtlki.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.hyAqar"
+              }
+            }
+          ]
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:960269964659:android:bdfc0466cf154f5d8fe106",
+        "android_client_info": {
+          "package_name": "com.hyacademy.hy_academy_store"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "960269964659-6q7dpg469mibr1si6cfvv1cmeoo6klvq.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyBBCSKD5XNWMLVyxg7dNp-afxsptdtN9_k"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "960269964659-6q7dpg469mibr1si6cfvv1cmeoo6klvq.apps.googleusercontent.com",
+              "client_type": 3
+            },
+            {
+              "client_id": "960269964659-to4vdisfu200jh9ailecji7g3tdvtlki.apps.googleusercontent.com",
+              "client_type": 2,
+              "ios_info": {
+                "bundle_id": "com.example.hyAqar"
+              }
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
