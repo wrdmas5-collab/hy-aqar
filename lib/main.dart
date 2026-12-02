@@ -303,6 +303,103 @@ Map<String, dynamic> _offlineSubscriptionSnapshot(Map<dynamic, dynamic> source) 
   return copy;
 }
 
+// Local-first cache for catalog data. Firestore Timestamp/DateTime values are
+// normalized before JSON encoding so cached documents can be restored safely.
+Object? _toLocalCacheValue(Object? value) {
+  if (value is Timestamp) return value.toDate().toIso8601String();
+  if (value is DateTime) return value.toIso8601String();
+  if (value is Map) return value.map((key, val) => MapEntry(key.toString(), _toLocalCacheValue(val)));
+  if (value is List) return value.map(_toLocalCacheValue).toList();
+  if (value == null || value is String || value is num || value is bool) return value;
+  return value.toString();
+}
+
+Future<void> _writeCatalogCache(String key, List<Map<String, dynamic>> items) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(key, jsonEncode({
+      'savedAt': DateTime.now().millisecondsSinceEpoch,
+      'items': items.map((item) => _toLocalCacheValue(item)).toList(),
+    }));
+  } catch (error) {
+    debugPrint('Catalog cache write failed ($key): $error');
+  }
+}
+
+Future<void> _applyLocalActivationSnapshots(
+    String userUid, List<Map<String, dynamic>> items, String collection) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('activation_snapshot_$userUid');
+    if (raw == null) return;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map) return;
+    for (final item in items) {
+      final id = (item['id'] ?? '').toString();
+      final snapshot = decoded[id];
+      if (snapshot is! Map || snapshot['pending'] == true) continue;
+      final unlocks = Map<String, dynamic>.from(
+          (item['unlockedUsers'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{});
+      final current = unlocks[userUid];
+      // A newer server-side disable/expiry state must win over the local snapshot.
+      if (current is Map && current['disabled'] == true) continue;
+      unlocks[userUid] = Map<String, dynamic>.from(snapshot);
+      item['unlockedUsers'] = unlocks;
+    }
+  } catch (error) {
+    debugPrint('Local activation snapshot restore failed ($collection): $error');
+  }
+}
+
+Future<DocumentSnapshot<Map<String, dynamic>>?> _cachedCatalogCursor(
+    String collection, List<Map<String, dynamic>> items) async {
+  if (items.isEmpty) return null;
+  final id = (items.last['id'] ?? '').toString();
+  if (id.isEmpty) return null;
+  try {
+    final snapshot = await FirebaseFirestore.instance
+        .collection(collection)
+        .doc(id)
+        .get(const GetOptions(source: Source.cache));
+    return snapshot.exists ? snapshot : null;
+  } catch (error) {
+    debugPrint('Catalog cursor cache lookup failed: $error');
+    return null;
+  }
+}
+
+Future<void> _invalidateCatalogCaches() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    for (final key in prefs.getKeys().where((key) => key.startsWith('catalog_')).toList()) {
+      await prefs.remove(key);
+    }
+  } catch (error) {
+    debugPrint('Catalog cache invalidation failed: $error');
+  }
+}
+
+Future<List<Map<String, dynamic>>?> _readCatalogCache(String key) async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString(key);
+    if (raw == null || raw.isEmpty) return null;
+    final decoded = jsonDecode(raw);
+    if (decoded is! Map || decoded['items'] is! List) return null;
+    // Keep cached data for 24 hours; explicit refresh or admin writes can
+    // replace it earlier. This prevents a Firebase read on every tab revisit.
+    final savedAt = (decoded['savedAt'] as num?)?.toInt() ?? 0;
+    if (DateTime.now().millisecondsSinceEpoch - savedAt > const Duration(hours: 24).inMilliseconds) return null;
+    return (decoded['items'] as List)
+        .whereType<Map>()
+        .map((item) => Map<String, dynamic>.from(item))
+        .toList();
+  } catch (error) {
+    debugPrint('Catalog cache read failed ($key): $error');
+    return null;
+  }
+}
+
 bool isSubscriptionActive(Map? unlockInfo, {int defaultDays = 120}) {
   if (unlockInfo == null) return false;
   // إذا أوقف الأدمن الاشتراك يدوياً → يغلق المحتوى فوراً
@@ -3212,21 +3309,25 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: () => Scaffold.of(ctx).openDrawer(),
             ),
           ),
+          titleSpacing: 0,
           title: Row(
-            mainAxisSize: MainAxisSize.min,
+            mainAxisSize: MainAxisSize.max,
             children: [
               ClipOval(
                 child: Image.asset(
                   'assets/icon/icon.jpg',
-                  width: 32,
-                  height: 32,
+                  width: 30,
+                  height: 30,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) =>
-                       Icon(Icons.storefront, color: HyAcademyPalette.accent),
+                      Icon(Icons.storefront, color: HyAcademyPalette.accent),
                 ),
               ),
-              const SizedBox(width: 8),
-              const Text('hy Academy'),
+              const SizedBox(width: 7),
+              const Flexible(
+                child: Text('hy Academy', maxLines: 1, overflow: TextOverflow.ellipsis,
+                    softWrap: false),
+              ),
             ],
           ),
           actions: [
@@ -4226,6 +4327,7 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
             style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
             onPressed: () async {
               await FirebaseFirestore.instance.collection('courses').doc(courseId).delete();
+              await _invalidateCatalogCaches();
               if (!mounted || !ctx.mounted) return;
               Navigator.pop(ctx);
               ScaffoldMessenger.of(context)
@@ -4375,6 +4477,36 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                 bool isValid = foundInExternal || matchedIndex != -1;
 
                 if (isValid) {
+                  final previousUnlocks = Map<String, dynamic>.from(
+                      (course['unlockedUsers'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{});
+                  final rawOptimisticDuration = foundInExternal
+                      ? ((codeDoc?.data() is Map) ? (codeDoc!.data() as Map)['durationDays'] : null)
+                      : (matchedIndex >= 0 ? codesList[matchedIndex]['durationDays'] : null);
+                  final optimisticDurationDays = rawOptimisticDuration is num
+                      ? rawOptimisticDuration.toInt() : 120;
+                  final optimisticUnlocks = Map<String, dynamic>.from(previousUnlocks);
+                  optimisticUnlocks[widget.userUid] = {
+                    'name': widget.userName,
+                    'activatedAt': DateTime.now().toIso8601String(),
+                    'durationDays': optimisticDurationDays,
+                    'code': enteredCode,
+                  };
+                  course['unlockedUsers'] = optimisticUnlocks;
+                  if (context.mounted) Navigator.pop(context);
+                  if (mounted) setState(() {});
+                  final optimisticCacheFuture = (() async {
+                    try {
+                      final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots[course['id'].toString()] = {
+                        ...Map<String, dynamic>.from(optimisticUnlocks[widget.userUid] as Map),
+                        'pending': true,
+                      };
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
+                    } catch (cacheError) {
+                      debugPrint('Optimistic activation cache write failed: $cacheError');
+                    }
+                  })();
                   try {
                     final firestore = FirebaseFirestore.instance;
                     final courseRef = firestore.collection('courses').doc(course['id'].toString());
@@ -4383,6 +4515,7 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                     if (foundInExternal && externalCodeRef == null) {
                       throw StateError('تعذر تحديد مستند كود التفعيل الخارجي.');
                     }
+                    int activatedDurationDays = 120;
                     await firestore.runTransaction((transaction) async {
                       final courseSnapshot = await transaction.get(courseRef);
                       if (!courseSnapshot.exists) throw StateError('الكورس غير موجود.');
@@ -4419,6 +4552,7 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                         codes[codeIndex]['usedAt'] = DateTime.now().toIso8601String();
                         courseUpdates['codes'] = codes;
                       }
+                      activatedDurationDays = durationDays;
                       courseUpdates['unlockedUsers.${widget.userUid}'] = {
                           'name': widget.userName,
                           'activatedAt': FieldValue.serverTimestamp(),
@@ -4433,8 +4567,29 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                         'purchasedAt': FieldValue.serverTimestamp(),
                       });
                     });
+                    await optimisticCacheFuture;
+                    // The transaction is the authoritative verification. Reflect the
+                    // successful unlock in the in-memory card immediately, then persist.
+                    final localUnlocks = Map<String, dynamic>.from(
+                        (course['unlockedUsers'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{});
+                    localUnlocks[widget.userUid] = {
+                      'name': widget.userName,
+                      'activatedAt': DateTime.now().toIso8601String(),
+                      'durationDays': activatedDurationDays,
+                      'code': enteredCode,
+                    };
+                    course['unlockedUsers'] = localUnlocks;
                     try {
                       final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots[course['id'].toString()] = {
+                        'name': widget.userName,
+                        'activatedAt': DateTime.now().toIso8601String(),
+                        'durationDays': activatedDurationDays,
+                        'code': enteredCode,
+                        'pending': false,
+                      };
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
                       final key = 'activated_courses_${widget.userUid}';
                       final active = prefs.getStringList(key) ?? <String>[];
                       if (!active.contains(course['id'].toString())) {
@@ -4442,17 +4597,31 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                         await prefs.setStringList(key, active);
                       }
                     } catch (e) { debugPrint('Activation cache error: $e'); }
-                    if (!context.mounted) return;
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(this.context).showSnackBar(
                       const SnackBar(content: Text('تم تفعيل المقرر بنجاح! 🎉')),
                     );
                     if (mounted) setState(() {});
                   } catch (e, st) {
                     debugPrint('Activation transaction failed: $e\n$st');
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('تعذر تفعيل الاشتراك: $e')),
+                    await optimisticCacheFuture;
+                    course['unlockedUsers'] = previousUnlocks;
+                    try {
+                      final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots.remove(course['id'].toString());
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
+                      final activeKey = 'activated_courses_${widget.userUid}';
+                      final activeIds = prefs.getStringList(activeKey) ?? <String>[];
+                      activeIds.remove(course['id'].toString());
+                      await prefs.setStringList(activeKey, activeIds);
+                    } catch (rollbackError) {
+                      debugPrint('Activation rollback cache failed: $rollbackError');
+                    }
+                    if (!mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      SnackBar(content: Text('تعذر تفعيل الاشتراك، تمت إعادة حالة القفل: $e')),
                     );
                   }
                 } else {
@@ -4878,6 +5047,36 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                 bool isValid = foundInExternal || matchedIndex != -1;
 
                 if (isValid) {
+                  final previousUnlocks = Map<String, dynamic>.from(
+                      (course['unlockedUsers'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{});
+                  final rawOptimisticDuration = foundInExternal
+                      ? ((codeDoc?.data() is Map) ? (codeDoc!.data() as Map)['durationDays'] : null)
+                      : (matchedIndex >= 0 ? codesList[matchedIndex]['durationDays'] : null);
+                  final optimisticDurationDays = rawOptimisticDuration is num
+                      ? rawOptimisticDuration.toInt() : 120;
+                  final optimisticUnlocks = Map<String, dynamic>.from(previousUnlocks);
+                  optimisticUnlocks[widget.userUid] = {
+                    'name': widget.userName,
+                    'activatedAt': DateTime.now().toIso8601String(),
+                    'durationDays': optimisticDurationDays,
+                    'code': enteredCode,
+                  };
+                  course['unlockedUsers'] = optimisticUnlocks;
+                  if (context.mounted) Navigator.pop(context);
+                  if (mounted) setState(() {});
+                  final optimisticCacheFuture = (() async {
+                    try {
+                      final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots[course['id'].toString()] = {
+                        ...Map<String, dynamic>.from(optimisticUnlocks[widget.userUid] as Map),
+                        'pending': true,
+                      };
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
+                    } catch (cacheError) {
+                      debugPrint('Optimistic activation cache write failed: $cacheError');
+                    }
+                  })();
                   try {
                     final firestore = FirebaseFirestore.instance;
                     final courseRef = firestore.collection('training_courses').doc(course['id'].toString());
@@ -4886,6 +5085,7 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                     if (foundInExternal && externalCodeRef == null) {
                       throw StateError('تعذر تحديد مستند كود التفعيل الخارجي.');
                     }
+                    int activatedDurationDays = 120;
                     await firestore.runTransaction((transaction) async {
                       final courseSnapshot = await transaction.get(courseRef);
                       if (!courseSnapshot.exists) throw StateError('الكورس غير موجود.');
@@ -4922,6 +5122,7 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                         codes[codeIndex]['usedAt'] = DateTime.now().toIso8601String();
                         courseUpdates['codes'] = codes;
                       }
+                      activatedDurationDays = durationDays;
                       courseUpdates['unlockedUsers.${widget.userUid}'] = {
                           'name': widget.userName,
                           'activatedAt': FieldValue.serverTimestamp(),
@@ -4936,8 +5137,29 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                         'purchasedAt': FieldValue.serverTimestamp(),
                       });
                     });
+                    await optimisticCacheFuture;
+                    // The transaction is the authoritative verification. Reflect the
+                    // successful unlock in the in-memory card immediately, then persist.
+                    final localUnlocks = Map<String, dynamic>.from(
+                        (course['unlockedUsers'] as Map?)?.cast<String, dynamic>() ?? <String, dynamic>{});
+                    localUnlocks[widget.userUid] = {
+                      'name': widget.userName,
+                      'activatedAt': DateTime.now().toIso8601String(),
+                      'durationDays': activatedDurationDays,
+                      'code': enteredCode,
+                    };
+                    course['unlockedUsers'] = localUnlocks;
                     try {
                       final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots[course['id'].toString()] = {
+                        'name': widget.userName,
+                        'activatedAt': DateTime.now().toIso8601String(),
+                        'durationDays': activatedDurationDays,
+                        'code': enteredCode,
+                        'pending': false,
+                      };
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
                       final key = 'activated_training_courses_${widget.userUid}';
                       final active = prefs.getStringList(key) ?? <String>[];
                       if (!active.contains(course['id'].toString())) {
@@ -4945,17 +5167,31 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                         await prefs.setStringList(key, active);
                       }
                     } catch (e) { debugPrint('Activation cache error: $e'); }
-                    if (!context.mounted) return;
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
+                    if (!mounted) return;
+                    ScaffoldMessenger.of(this.context).showSnackBar(
                       const SnackBar(content: Text('تم تفعيل الدورة التدريبية بنجاح! 🎉')),
                     );
                     if (mounted) setState(() {});
                   } catch (e, st) {
                     debugPrint('Activation transaction failed: $e\n$st');
-                    if (!context.mounted) return;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('تعذر تفعيل الاشتراك: $e')),
+                    await optimisticCacheFuture;
+                    course['unlockedUsers'] = previousUnlocks;
+                    try {
+                      final prefs = await SharedPreferences.getInstance();
+                      final snapshots = jsonDecode(prefs.getString('activation_snapshot_${widget.userUid}') ?? '{}') as Map<String, dynamic>;
+                      snapshots.remove(course['id'].toString());
+                      await prefs.setString('activation_snapshot_${widget.userUid}', jsonEncode(snapshots));
+                      final activeKey = 'activated_training_courses_${widget.userUid}';
+                      final activeIds = prefs.getStringList(activeKey) ?? <String>[];
+                      activeIds.remove(course['id'].toString());
+                      await prefs.setStringList(activeKey, activeIds);
+                    } catch (rollbackError) {
+                      debugPrint('Activation rollback cache failed: $rollbackError');
+                    }
+                    if (!mounted) return;
+                    setState(() {});
+                    ScaffoldMessenger.of(this.context).showSnackBar(
+                      SnackBar(content: Text('تعذر تفعيل الاشتراك، تمت إعادة حالة القفل: $e')),
                     );
                   }
                 } else {
@@ -5335,11 +5571,6 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
                   : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    if ((liveCourse['imageUrl'] ?? '').toString().isNotEmpty)
-                      Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                        child: ClipRRect(borderRadius: BorderRadius.circular(14), child: CachedNetworkImage(imageUrl: liveCourse['imageUrl'].toString(), height: 130, width: double.infinity, fit: BoxFit.cover)),
-                      ),
                     if ((liveCourse['description'] ?? '').toString().trim().isNotEmpty)
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
@@ -6815,10 +7046,29 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
   bool _isLoading = false;
   bool _hasMore = true;
   final int _pageSize = 10;
+  String get _cacheKey => 'catalog_store_${widget.selectedCategory}_${widget.searchQuery.trim().toLowerCase()}';
 
   @override
   void initState() {
     super.initState();
+    _restoreCacheThenLoad();
+  }
+
+  Future<void> _restoreCacheThenLoad() async {
+    final cached = await _readCatalogCache(_cacheKey);
+    if (!mounted) return;
+    if (cached != null && cached.isNotEmpty) {
+      final collectionName = widget.selectedCategory == 'العروض' ? 'bundles' : 'products';
+      _lastDoc = await _cachedCatalogCursor(collectionName, cached);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(cached);
+        _hasMore = _lastDoc != null;
+      });
+      return;
+    }
     _loadMore();
   }
 
@@ -6830,7 +7080,7 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
       _items.clear();
       _lastDoc = null;
       _hasMore = true;
-      _loadMore();
+      _restoreCacheThenLoad();
     }
   }
 
@@ -6868,10 +7118,12 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
         }).toList();
 
         setState(() {
-          _items.addAll(newItems);
+          final existingIds = _items.map((item) => item['id']).toSet();
+          _items.addAll(newItems.where((item) => !existingIds.contains(item['id'])));
           _lastDoc = docs.last;
           _hasMore = docs.length == _pageSize;
         });
+        await _writeCatalogCache(_cacheKey, _items);
       }
     } catch (e) {
       debugPrint('Load more error: $e');
@@ -7174,10 +7426,29 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
   String? _loadError;
   final int _pageSize = 20;
   int _generation = 0;
+  String get _cacheKey => 'catalog_courses_${widget.selectedUni}_${widget.selectedCollege ?? 'all'}';
 
   @override
   void initState() {
     super.initState();
+    _restoreCacheThenLoad();
+  }
+
+  Future<void> _restoreCacheThenLoad() async {
+    final cached = await _readCatalogCache(_cacheKey);
+    if (!mounted) return;
+    if (cached != null && cached.isNotEmpty) {
+      await _applyLocalActivationSnapshots(widget.userUid, cached, 'courses');
+      _lastDoc = await _cachedCatalogCursor('courses', cached);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(cached);
+        _hasMore = _lastDoc != null;
+      });
+      return;
+    }
     _loadMore();
   }
 
@@ -7192,7 +7463,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
       _loadError = null;
       _isLoading = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadMore();
+        if (mounted) _restoreCacheThenLoad();
       });
     }
   }
@@ -7240,6 +7511,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
             .where((item) => !existingIds.contains(item['id']))
             .toList();
         _items.addAll(uniqueItems);
+        await _writeCatalogCache(_cacheKey, _items);
         _lastDoc = docs.last;
         _hasMore = docs.length == _pageSize;
         if (!_hasMore) reachedEnd = true;
@@ -7290,7 +7562,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
     return GridView.builder(
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.8,
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.68,
       ),
       itemCount: _items.length + (_hasMore || _loadError != null ? 1 : 0),
       itemBuilder: (context, index) {
@@ -7335,24 +7607,41 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
             ),
             padding: const EdgeInsets.all(10),
             child: Stack(children: [
-              Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-                Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                    color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 48),
-                const SizedBox(height: 8),
+              Column(mainAxisSize: MainAxisSize.min, children: [
+                if ((course['imageUrl'] ?? '').toString().trim().isNotEmpty)
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: CachedNetworkImage(
+                      imageUrl: course['imageUrl'].toString(), height: 66,
+                      width: double.infinity, fit: BoxFit.cover,
+                      errorWidget: (_, __, ___) => Icon(Icons.school_rounded, color: HyAcademyPalette.accent, size: 30),
+                    ),
+                  )
+                else
+                  Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                      color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
+                const SizedBox(height: 6),
                 Text(course['title']?.toString() ?? 'مقرر',
-                    style:  TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 13, fontWeight: FontWeight.bold),
+                    style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-                const SizedBox(height: 4),
+                if ((course['description'] ?? '').toString().trim().isNotEmpty)
+                  Theme(
+                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                    child: ExpansionTile(
+                      tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 4),
+                      dense: true, visualDensity: VisualDensity.compact,
+                      title: Text('عرض النبذة', textAlign: TextAlign.center,
+                          style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                      trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
+                      children: [Text(course['description'].toString(), textAlign: TextAlign.center,
+                          maxLines: 4, overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
+                    ),
+                  ),
                 Text(course['price']?.toString() ?? '',
-                    style:  TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.w900, fontSize: 12)),
+                    style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.w900, fontSize: 11)),
+                if (!isUnlocked) Text('🔒 مقرر مقفل', style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 10)),
               ]),
-              if (!isUnlocked) Positioned.fill(child: Container(
-                decoration: BoxDecoration(color: HyAcademyPalette.scrim, borderRadius: BorderRadius.circular(20)),
-                child:  Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.lock_rounded, color: HyAcademyPalette.textMuted, size: 32),
-                  SizedBox(height: 4), Text('مقرر مقفل', style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
-                ])),
-              )),
             ]),
           ),
         );
@@ -7394,10 +7683,29 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
   int _generation = 0;
   final TextEditingController _searchController = TextEditingController();
   String _searchQuery = '';
+  String get _cacheKey => 'catalog_training_${widget.selectedCategory}_${widget.selectedSubCategory}';
 
   @override
   void initState() {
     super.initState();
+    _restoreCacheThenLoad();
+  }
+
+  Future<void> _restoreCacheThenLoad() async {
+    final cached = await _readCatalogCache(_cacheKey);
+    if (!mounted) return;
+    if (cached != null && cached.isNotEmpty) {
+      await _applyLocalActivationSnapshots(widget.userUid, cached, 'training_courses');
+      _lastDoc = await _cachedCatalogCursor('training_courses', cached);
+      if (!mounted) return;
+      setState(() {
+        _items
+          ..clear()
+          ..addAll(cached);
+        _hasMore = _lastDoc != null;
+      });
+      return;
+    }
     _loadMore();
   }
 
@@ -7418,7 +7726,7 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
       _loadError = null;
       _isLoading = false;
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) _loadMore();
+        if (mounted) _restoreCacheThenLoad();
       });
     }
   }
@@ -7451,6 +7759,7 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
         }).toList();
         final existingIds = _items.map((item) => item['id']).toSet();
         _items.addAll(pageItems.where((item) => !existingIds.contains(item['id'])));
+        await _writeCatalogCache(_cacheKey, _items);
         _lastDoc = docs.last;
         _hasMore = docs.length == _pageSize;
         if (_items.isNotEmpty || !_hasMore) break;
@@ -7529,7 +7838,7 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
               : GridView.builder(
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.78,
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.66,
       ),
       itemCount: filteredItems.length + (_hasMore || _loadError != null ? 1 : 0),
       itemBuilder: (context, index) {
@@ -7575,10 +7884,23 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
                 ))
               else Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
                   color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
-              const SizedBox(height: 8),
-              Text(course['title']?.toString() ?? '', style:  TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary),
+              const SizedBox(height: 6),
+              Text(course['title']?.toString() ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary),
                   textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-              const SizedBox(height: 4),
+              if ((course['description'] ?? '').toString().trim().isNotEmpty)
+                Theme(
+                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                  child: ExpansionTile(
+                    tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 4),
+                    dense: true, visualDensity: VisualDensity.compact,
+                    title: Text('عرض النبذة', textAlign: TextAlign.center,
+                        style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                    trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
+                    children: [Text(course['description'].toString(), textAlign: TextAlign.center,
+                        maxLines: 4, overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
+                  ),
+                ),
               Text(isUnlocked ? 'مفعلة (صالح 4 أشهر) ✅' : (course['price'] ?? '${course['priceNum'] ?? 25000} ل.س').toString(),
                   style: TextStyle(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.textMuted, fontSize: 10, fontWeight: FontWeight.bold)),
             ]),
@@ -8058,6 +8380,7 @@ final _courseTitleController = TextEditingController();
       'description': _descController.text.trim(),
     });
 
+    await _invalidateCatalogCaches();
     await FirebaseFirestore.instance.collection('broadcast_notifications').add({
       'title': 'تم نشر منتج جديد في المتجر 🛒',
       'message': 'تمت إضافة (${_titleController.text.trim()}) إلى قسم ($selectedCat). تصفحه الآن!',
@@ -8104,6 +8427,7 @@ final _courseTitleController = TextEditingController();
       'isBundle': true,
     });
 
+    await _invalidateCatalogCaches();
     await FirebaseFirestore.instance.collection('broadcast_notifications').add({
       'title': 'عرض أو باكدج جديد في المتجر 🎁',
       'message': 'تم إطلاق عرض مميز (${_bundleTitleController.text.trim()}). تفقده في قسم العروض!',
@@ -8137,10 +8461,14 @@ final _courseTitleController = TextEditingController();
     for (var lec in lectureControllers) {
       String title = (lec['title'] as TextEditingController).text.trim();
       String url = (lec['url'] as TextEditingController).text.trim();
-      String pdf = lec['pdf'] as String;
-      String qb = lec['questionBank'] as String;
+      final pdf = (lec['pdfCtrl'] is TextEditingController
+          ? (lec['pdfCtrl'] as TextEditingController).text
+          : (lec['pdf'] ?? '')).toString().trim();
+      final qb = (lec['questionBankCtrl'] is TextEditingController
+          ? (lec['questionBankCtrl'] as TextEditingController).text
+          : (lec['questionBank'] ?? '')).toString().trim();
       final videoGuid = url.trim();
-      if (videoGuid.isNotEmpty) {
+      if (videoGuid.isNotEmpty || pdf.isNotEmpty || qb.isNotEmpty || title.isNotEmpty) {
         lecturesList.add({
           'title': title.isNotEmpty ? title : 'محاضرة',
           'videoGuid': videoGuid,
@@ -8212,6 +8540,7 @@ final _courseTitleController = TextEditingController();
       'codesCount': codesCount,
       'codes': [], // مصفوفة فارغة لتقليل حجم المستند
     });
+    await _invalidateCatalogCaches();
 
     final universityVideoGuids = lecturesList
         .map((lecture) => (lecture['videoGuid'] ?? '').toString())
@@ -8635,6 +8964,45 @@ final _courseTitleController = TextEditingController();
                 filled: true,
               ),
             ),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.centerRight,
+              child: OutlinedButton.icon(
+                icon: const Icon(Icons.save_outlined),
+                label: const Text('حفظ روابط PDF وبنك الأسئلة فقط'),
+                onPressed: () async {
+                  try {
+                    final decoded = jsonDecode(lecturesController.text);
+                    if (decoded is! List || decoded.any((item) => item is! Map)) {
+                      throw const FormatException('بيانات المحاضرات يجب أن تكون قائمة JSON صحيحة.');
+                    }
+                    final linksOnly = decoded.map((item) {
+                      final lecture = Map<String, dynamic>.from(item as Map);
+                      return <String, dynamic>{
+                        'title': (lecture['title'] ?? 'محاضرة').toString(),
+                        'videoGuid': (lecture['videoGuid'] ?? '').toString(),
+                        'pdfUrl': (lecture['pdfUrl'] ?? lecture['pdf'] ?? '').toString().trim(),
+                        'questionBankUrl': (lecture['questionBankUrl'] ?? lecture['questionBank'] ?? '').toString().trim(),
+                      };
+                    }).toList();
+                    await FirebaseFirestore.instance.collection(collection).doc(doc.id).update({
+                      'lectures': linksOnly,
+                      'updatedAt': FieldValue.serverTimestamp(),
+                    });
+                    await _invalidateCatalogCaches();
+                    if (!dialogContext.mounted || !mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(content: Text('تم حفظ روابط PDF وبنك الأسئلة للمحاضرات.')),
+                    );
+                  } catch (error) {
+                    if (!dialogContext.mounted || !mounted) return;
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      SnackBar(content: Text('تعذر حفظ الروابط: $error')),
+                    );
+                  }
+                },
+              ),
+            ),
           ])),
         ),
         actions: [
@@ -8668,6 +9036,7 @@ final _courseTitleController = TextEditingController();
                   'lectures': normalizedLectures,
                   'updatedAt': FieldValue.serverTimestamp(),
                 });
+                await _invalidateCatalogCaches();
                 final editedVideoGuids = normalizedLectures
                     .map((lecture) => (lecture['videoGuid'] ?? '').toString())
                     .where((guid) => guid.isNotEmpty).toList();
@@ -8728,6 +9097,7 @@ final _courseTitleController = TextEditingController();
         await batch.commit();
       }
       await firestore.collection(collection).doc(doc.id).delete();
+      await _invalidateCatalogCaches();
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف الكورس وأكواد التفعيل مع الإبقاء على سجل المبيعات.')));
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حذف الكورس: $e')));
@@ -9335,10 +9705,10 @@ final _courseTitleController = TextEditingController();
                           onChanged: (v) => lec['pdf'] = v.trim(),
                         ),
                         const SizedBox(height: 6),
-                        TextFormField(
-                          key: ValueKey('question_bank_drive_$idx'),
-                          initialValue: (lec['questionBank'] as String? ?? ''),
-                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
+                        TextField(
+                          controller: (lec['questionBankCtrl'] ??= TextEditingController(
+                              text: (lec['questionBank'] ?? '').toString())) as TextEditingController,
+                          style: TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط بنك الأسئلة من Google Drive (اختياري)',
@@ -10221,10 +10591,10 @@ decoration: const InputDecoration(
                           onChanged: (v) => lec['pdf'] = v.trim(),
                         ),
                         const SizedBox(height: 6),
-                        TextFormField(
-                          key: ValueKey('question_bank_drive_$idx'),
-                          initialValue: (lec['questionBank'] as String? ?? ''),
-                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
+                        TextField(
+                          controller: (lec['questionBankCtrl'] ??= TextEditingController(
+                              text: (lec['questionBank'] ?? '').toString())) as TextEditingController,
+                          style: TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط بنك الأسئلة من Google Drive (اختياري)',
@@ -10769,10 +11139,14 @@ decoration: const InputDecoration(
     for (var lec in _trainingLectureControllers) {
       String title = (lec['title'] as TextEditingController).text.trim();
       String url = (lec['url'] as TextEditingController).text.trim();
-      String pdf = lec['pdf'] as String;
-      String qb = lec['questionBank'] as String;
+      final pdf = (lec['pdfCtrl'] is TextEditingController
+          ? (lec['pdfCtrl'] as TextEditingController).text
+          : (lec['pdf'] ?? '')).toString().trim();
+      final qb = (lec['questionBankCtrl'] is TextEditingController
+          ? (lec['questionBankCtrl'] as TextEditingController).text
+          : (lec['questionBank'] ?? '')).toString().trim();
       final videoGuid = url.trim();
-      if (videoGuid.isNotEmpty) {
+      if (videoGuid.isNotEmpty || pdf.isNotEmpty || qb.isNotEmpty || title.isNotEmpty) {
         lecturesList.add({
           'title': title.isNotEmpty ? title : 'محاضرة',
           'videoGuid': videoGuid,
@@ -10846,6 +11220,7 @@ decoration: const InputDecoration(
       'codes': [], // مصفوفة فارغة لتقليل حجم المستند
       'createdAt': FieldValue.serverTimestamp(),
     });
+    await _invalidateCatalogCaches();
 
     final trainingVideoGuids = lecturesList
         .map((lecture) => (lecture['videoGuid'] ?? '').toString())

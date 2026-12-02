@@ -40,12 +40,16 @@ jobs:
       - name: Build Android APK
         env:
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          BUNNY_STREAM_API_KEY: ${{ secrets.BUNNY_STREAM_API_KEY }}
         run: |
+          CMD="flutter build apk --release"
           if [ -n "$FIREBASE_ANDROID_APP_ID" ]; then
-            flutter build apk --release --dart-define=FIREBASE_ANDROID_APP_ID=$FIREBASE_ANDROID_APP_ID
-          else
-            flutter build apk --release
+            CMD="$CMD --dart-define=FIREBASE_ANDROID_APP_ID=$FIREBASE_ANDROID_APP_ID"
           fi
+          if [ -n "$BUNNY_STREAM_API_KEY" ]; then
+            CMD="$CMD --dart-define=BUNNY_STREAM_API_KEY=$BUNNY_STREAM_API_KEY"
+          fi
+          $CMD
 
       - name: Upload Android APK Artifact
         uses: actions/upload-artifact@v4
