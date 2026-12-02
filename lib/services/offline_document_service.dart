@@ -295,6 +295,53 @@ class OfflineDocumentService {
       final file = File('${directory.path}/$id$suffix');
       if (await file.exists()) await file.delete();
     }
+    // The reading position and annotations belong to this offline document.
+    // Remove them when the user explicitly deletes the downloaded document.
+    final readerState = await _readerStateFile(userUid, id);
+    if (await readerState.exists()) await readerState.delete();
+  }
+
+  /// Reader annotations, bookmarks and reading position are stored separately
+  /// from the encrypted PDF, so closing the temporary viewer never removes them.
+  Future<Map<String, dynamic>> loadReaderState({
+    required String userUid,
+    required String documentId,
+  }) async {
+    final file = await _readerStateFile(userUid, documentId);
+    if (!await file.exists()) return <String, dynamic>{};
+    try {
+      final decoded = jsonDecode(await file.readAsString());
+      return decoded is Map ? Map<String, dynamic>.from(decoded) : <String, dynamic>{};
+    } catch (error) {
+      // A damaged annotation file must not prevent the student from reading.
+      return <String, dynamic>{};
+    }
+  }
+
+  Future<void> saveReaderState({
+    required String userUid,
+    required String documentId,
+    required Map<String, dynamic> state,
+  }) async {
+    final file = await _readerStateFile(userUid, documentId);
+    final temporary = File('${file.path}.tmp');
+    await temporary.writeAsString(jsonEncode(state), flush: true);
+    if (await file.exists()) await file.delete();
+    await temporary.rename(file.path);
+  }
+
+  Future<File> _readerStateFile(String userUid, String documentId) async {
+    final safeUid = userUid.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    final safeDocumentId = documentId.replaceAll(RegExp(r'[^A-Za-z0-9_-]'), '_');
+    if (safeUid.isEmpty || safeDocumentId.isEmpty) {
+      throw ArgumentError('معرف المستخدم أو المستند غير صالح لحفظ ملاحظات PDF');
+    }
+    final root = await getApplicationSupportDirectory();
+    final directory = Directory(
+      '${root.path}/$_rootName/$safeUid/reader_state',
+    );
+    await directory.create(recursive: true);
+    return File('${directory.path}/$safeDocumentId.json');
   }
 
   Future<void> deleteTemporaryPdf(File file) async {

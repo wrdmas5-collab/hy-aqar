@@ -314,11 +314,18 @@ Object? _toLocalCacheValue(Object? value) {
   return value.toString();
 }
 
-Future<void> _writeCatalogCache(String key, List<Map<String, dynamic>> items) async {
+Future<void> _writeCatalogCache(
+  String key,
+  List<Map<String, dynamic>> items, {
+  String? lastDocumentId,
+  required bool hasMore,
+}) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(key, jsonEncode({
       'savedAt': DateTime.now().millisecondsSinceEpoch,
+      'lastDocumentId': lastDocumentId ?? '',
+      'hasMore': hasMore,
       'items': items.map((item) => _toLocalCacheValue(item)).toList(),
     }));
   } catch (error) {
@@ -352,9 +359,8 @@ Future<void> _applyLocalActivationSnapshots(
 }
 
 Future<DocumentSnapshot<Map<String, dynamic>>?> _cachedCatalogCursor(
-    String collection, List<Map<String, dynamic>> items) async {
-  if (items.isEmpty) return null;
-  final id = (items.last['id'] ?? '').toString();
+    String collection, String? documentId) async {
+  final id = (documentId ?? '').trim();
   if (id.isEmpty) return null;
   try {
     final snapshot = await FirebaseFirestore.instance
@@ -379,21 +385,30 @@ Future<void> _invalidateCatalogCaches() async {
   }
 }
 
-Future<List<Map<String, dynamic>>?> _readCatalogCache(String key) async {
+Future<Map<String, dynamic>?> _readCatalogCache(String key) async {
   try {
     final prefs = await SharedPreferences.getInstance();
     final raw = prefs.getString(key);
     if (raw == null || raw.isEmpty) return null;
     final decoded = jsonDecode(raw);
     if (decoded is! Map || decoded['items'] is! List) return null;
-    // Keep cached data for 24 hours; explicit refresh or admin writes can
-    // replace it earlier. This prevents a Firebase read on every tab revisit.
-    final savedAt = (decoded['savedAt'] as num?)?.toInt() ?? 0;
-    if (DateTime.now().millisecondsSinceEpoch - savedAt > const Duration(hours: 24).inMilliseconds) return null;
-    return (decoded['items'] as List)
+    // Keep the exact pagination cursor as well as filtered items. The number
+    // of visible rows is not a reliable indicator of remaining server pages.
+    final items = (decoded['items'] as List)
         .whereType<Map>()
         .map((item) => Map<String, dynamic>.from(item))
         .toList();
+    return <String, dynamic>{
+      'items': items,
+      'lastDocumentId': (decoded['lastDocumentId'] ??
+              (items.isNotEmpty ? items.last['id'] : ''))
+          .toString(),
+      // Older caches didn't keep hasMore. Let non-empty legacy caches continue
+      // pagination once rather than silently hiding items after a category filter.
+      'hasMore': decoded['hasMore'] is bool
+          ? decoded['hasMore'] as bool
+          : items.isNotEmpty,
+    };
   } catch (error) {
     debugPrint('Catalog cache read failed ($key): $error');
     return null;
@@ -2808,6 +2823,7 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
+  final GlobalKey<_PaginatedStoreGridState> _storeGridKey = GlobalKey<_PaginatedStoreGridState>();
   int _currentNavIndex = 0;
   String selectedCategory = 'الكل';
   final TextEditingController _searchController = TextEditingController();
@@ -3366,10 +3382,9 @@ class _HomeScreenState extends State<HomeScreen> {
               onPressed: _openNotificationsSheet,
             ),
             if (widget.isAdmin)
-              TextButton.icon(
-                icon:  Icon(Icons.admin_panel_settings_rounded, color: HyAcademyPalette.accent),
-                label:  Text('لوحة الأدمن',
-                    style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
+              IconButton(
+                tooltip: 'لوحة الأدمن',
+                icon: Icon(Icons.admin_panel_settings_rounded, color: HyAcademyPalette.accent),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -3547,6 +3562,11 @@ class _HomeScreenState extends State<HomeScreen> {
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
+                suffixIcon: IconButton(
+                  tooltip: 'تحديث منتجات المتجر',
+                  onPressed: () => _storeGridKey.currentState?.refreshFromNetwork(),
+                  icon: Icon(Icons.refresh_rounded, color: HyAcademyPalette.accent),
+                ),
               ),
               onChanged: (val) => setState(() => searchQuery = val.trim()),
             ),
@@ -3614,6 +3634,7 @@ class _HomeScreenState extends State<HomeScreen> {
           child: SizedBox(height: 10),
         ),
         _PaginatedStoreGrid(
+          key: _storeGridKey,
           selectedCategory: selectedCategory,
           searchQuery: searchQuery,
           isDark: isDark,
@@ -5851,13 +5872,16 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           liveCourse['id'] = snapshot.data!.id;
         }
 
-        bool active = widget.isAdmin;
-        if (!widget.isAdmin) {
-          active = liveCourse != null && _isActive(liveCourse);
+        final effectiveCourse = liveCourse ?? widget.course;
+        bool active = widget.isAdmin || _isActive(effectiveCourse);
+        // If Firestore later confirms the document was deleted, do not keep
+        // an old local entitlement alive.
+        if (snapshot.hasData && !snapshot.data!.exists && !widget.isAdmin) {
+          active = false;
         }
         if (!active) return _buildLockedScaffold();
 
-        return _buildLectureBody(liveCourse ?? widget.course);
+        return _buildLectureBody(effectiveCourse);
       },
     );
   }
@@ -6482,6 +6506,8 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
             file: temporaryFile!,
             title: (item['fileName'] ?? 'ملف PDF').toString(),
             documents: _documents,
+            userUid: widget.userUid,
+            documentId: (item['id'] ?? '').toString(),
           ),
         ),
       );
@@ -6706,16 +6732,131 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
       );
 }
 
+enum _PdfReaderTool { browse, pen, highlight }
+
+class _PdfReaderStroke {
+  final String tool;
+  final List<Offset> points;
+  final int colorValue;
+  final double widthFactor;
+
+  const _PdfReaderStroke({
+    required this.tool,
+    required this.points,
+    required this.colorValue,
+    required this.widthFactor,
+  });
+
+  Map<String, dynamic> toJson() => <String, dynamic>{
+        'tool': tool,
+        'points': points.map((point) => <double>[point.dx, point.dy]).toList(),
+        'color': colorValue,
+        'widthFactor': widthFactor,
+      };
+
+  factory _PdfReaderStroke.fromJson(Map<dynamic, dynamic> json) {
+    final points = <Offset>[];
+    for (final item in (json['points'] as List? ?? const [])) {
+      if (item is List && item.length >= 2) {
+        final x = (item[0] as num).toDouble().clamp(0.0, 1.0).toDouble();
+        final y = (item[1] as num).toDouble().clamp(0.0, 1.0).toDouble();
+        points.add(Offset(x, y));
+      }
+    }
+    return _PdfReaderStroke(
+      tool: (json['tool'] ?? 'pen').toString(),
+      points: points,
+      colorValue: (json['color'] as num?)?.toInt() ?? 0xFFD4AF37,
+      widthFactor: ((json['widthFactor'] as num?)?.toDouble() ?? 0.008)
+          .clamp(0.001, 0.1).toDouble(),
+    );
+  }
+}
+
+class _HyPdfAnnotationPainter extends CustomPainter {
+  final List<_PdfReaderStroke> strokes;
+  final List<Offset> activePoints;
+  final _PdfReaderTool activeTool;
+
+  const _HyPdfAnnotationPainter({
+    required this.strokes,
+    required this.activePoints,
+    required this.activeTool,
+  });
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    for (final stroke in strokes) {
+      _drawStroke(canvas, size, stroke.points, stroke.tool,
+          Color(stroke.colorValue), stroke.widthFactor);
+    }
+    if (activePoints.isNotEmpty) {
+      final isHighlight = activeTool == _PdfReaderTool.highlight;
+      _drawStroke(
+        canvas,
+        size,
+        activePoints,
+        isHighlight ? 'highlight' : 'pen',
+        isHighlight ? const Color(0x66FFE066) : const Color(0xFFD4AF37),
+        isHighlight ? 0.045 : 0.008,
+      );
+    }
+  }
+
+  void _drawStroke(
+    Canvas canvas,
+    Size size,
+    List<Offset> points,
+    String tool,
+    Color color,
+    double widthFactor,
+  ) {
+    if (points.isEmpty) return;
+    final paint = Paint()
+      ..color = color
+      ..strokeWidth = (size.width * widthFactor).clamp(1.5, 34.0).toDouble()
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round
+      ..style = PaintingStyle.stroke;
+    if (points.length == 1) {
+      canvas.drawCircle(
+        Offset(points.first.dx * size.width, points.first.dy * size.height),
+        paint.strokeWidth / 2,
+        Paint()
+          ..color = color
+          ..style = PaintingStyle.fill,
+      );
+      return;
+    }
+    final path = Path()
+      ..moveTo(points.first.dx * size.width, points.first.dy * size.height);
+    for (final point in points.skip(1)) {
+      path.lineTo(point.dx * size.width, point.dy * size.height);
+    }
+    canvas.drawPath(path, paint);
+  }
+
+  @override
+  bool shouldRepaint(covariant _HyPdfAnnotationPainter oldDelegate) =>
+      oldDelegate.strokes != strokes ||
+      oldDelegate.activePoints != activePoints ||
+      oldDelegate.activeTool != activeTool;
+}
+
 class HySecurePdfViewer extends StatefulWidget {
   final File file;
   final String title;
   final OfflineDocumentService documents;
+  final String userUid;
+  final String documentId;
 
   const HySecurePdfViewer({
     super.key,
     required this.file,
     required this.title,
     required this.documents,
+    required this.userUid,
+    required this.documentId,
   });
 
   @override
@@ -6725,18 +6866,29 @@ class HySecurePdfViewer extends StatefulWidget {
 class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   static const MethodChannel _pdfChannel = MethodChannel('hy_academy/pdf_viewer');
   late final Future<int> _pageCount;
+  late final PageController _pageController;
   final Map<int, Future<Uint8List>> _pageCache = <int, Future<Uint8List>>{};
+  final Map<int, Future<Size>> _pageSizeCache = <int, Future<Size>>{};
+  final Map<int, List<_PdfReaderStroke>> _strokes = <int, List<_PdfReaderStroke>>{};
+  final Set<int> _bookmarkedPages = <int>{};
+  final List<Offset> _activePoints = <Offset>[];
+  Timer? _saveDebounce;
   int _currentPage = 0;
+  int _activeStrokePage = 0;
+  bool _readerStateReady = false;
+  _PdfReaderTool _tool = _PdfReaderTool.browse;
   String? _error;
 
   @override
   void initState() {
     super.initState();
+    _pageController = PageController();
     if (!kIsWeb && Platform.isAndroid) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
     _pageCount = _readPageCount();
+    _restoreReaderState();
   }
 
   Future<int> _readPageCount() async {
@@ -6748,12 +6900,27 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
         'pageCount',
         {'path': widget.file.path},
       );
-      if (count == null || count < 1) throw StateError('ملف PDF لا يحتوي على صفحات.');
+      if (count == null || count < 1) {
+        throw StateError('ملف PDF لا يحتوي على صفحات.');
+      }
       return count;
     } catch (error) {
       _error = error.toString();
       rethrow;
     }
+  }
+
+  Future<Size> _readPageSize(int pageIndex) {
+    return _pageSizeCache.putIfAbsent(pageIndex, () async {
+      final result = await _pdfChannel.invokeMapMethod<String, dynamic>(
+        'pageSize',
+        {'path': widget.file.path, 'pageIndex': pageIndex},
+      );
+      final width = (result?['width'] as num?)?.toDouble() ?? 595.0;
+      final height = (result?['height'] as num?)?.toDouble() ?? 842.0;
+      if (width <= 0 || height <= 0) return const Size(595, 842);
+      return Size(width, height);
+    });
   }
 
   Future<Uint8List> _renderPage(int pageIndex) {
@@ -6766,21 +6933,249 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
           'maxWidth': 1800,
         },
       );
-      if (bytes == null || bytes.isEmpty) throw StateError('تعذر عرض صفحة PDF.');
+      if (bytes == null || bytes.isEmpty) {
+        throw StateError('تعذر عرض صفحة PDF.');
+      }
       return bytes;
     });
   }
 
-  void _changePage(int page, int count) {
-    if (page < 0 || page >= count) return;
-    setState(() {
-      _currentPage = page;
-      _pageCache.removeWhere((index, _) => (index - page).abs() > 1);
+  Future<void> _restoreReaderState() async {
+    try {
+      final saved = await widget.documents.loadReaderState(
+        userUid: widget.userUid,
+        documentId: widget.documentId,
+      );
+      final rawStrokes = saved['strokes'];
+      if (rawStrokes is Map) {
+        for (final entry in rawStrokes.entries) {
+          final page = int.tryParse(entry.key.toString());
+          if (page == null || entry.value is! List) continue;
+          _strokes[page] = (entry.value as List)
+              .whereType<Map>()
+              .map(_PdfReaderStroke.fromJson)
+              .where((stroke) => stroke.points.isNotEmpty)
+              .toList();
+        }
+      }
+      for (final value in (saved['bookmarks'] as List? ?? const [])) {
+        final page = int.tryParse(value.toString());
+        if (page != null && page >= 0) _bookmarkedPages.add(page);
+      }
+      final restoredPage = (saved['pageIndex'] as num?)?.toInt() ?? 0;
+      final count = await _pageCount;
+      _currentPage = restoredPage.clamp(0, max(0, count - 1)).toInt();
+      if (mounted) {
+        setState(() => _readerStateReady = true);
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _pageController.hasClients) {
+            _pageController.jumpToPage(_currentPage);
+          }
+        });
+      }
+    } catch (error) {
+      debugPrint('PDF reader state restore failed: $error');
+      if (mounted) setState(() => _readerStateReady = true);
+    }
+  }
+
+  Map<String, dynamic> _readerStateJson() => <String, dynamic>{
+        'pageIndex': _currentPage,
+        'bookmarks': _bookmarkedPages.toList()..sort(),
+        'strokes': _strokes.map(
+          (page, strokes) => MapEntry(
+            page.toString(),
+            strokes.map((stroke) => stroke.toJson()).toList(),
+          ),
+        ),
+        'updatedAt': DateTime.now().toIso8601String(),
+      };
+
+  Future<void> _saveReaderStateNow() async {
+    // Do not overwrite a saved annotation file with empty defaults while the
+    // asynchronous restore is still running (for example, if the viewer closes
+    // immediately after opening).
+    if (!_readerStateReady) return;
+    try {
+      await widget.documents.saveReaderState(
+        userUid: widget.userUid,
+        documentId: widget.documentId,
+        state: _readerStateJson(),
+      );
+    } catch (error) {
+      debugPrint('PDF reader state save failed: $error');
+    }
+  }
+
+  void _scheduleSave() {
+    _saveDebounce?.cancel();
+    _saveDebounce = Timer(const Duration(milliseconds: 350), () {
+      unawaited(_saveReaderStateNow());
     });
+  }
+
+  void _onPageChanged(int page) {
+    setState(() {
+      _activePoints.clear();
+      _activeStrokePage = page;
+      _currentPage = page;
+      _pageCache.removeWhere((index, _) => (index - page).abs() > 2);
+      _pageSizeCache.removeWhere((index, _) => (index - page).abs() > 3);
+    });
+    _scheduleSave();
+  }
+
+  void _startStroke(DragStartDetails details, Size size) {
+    if (_tool == _PdfReaderTool.browse || size.width <= 0 || size.height <= 0) return;
+    _activeStrokePage = _currentPage;
+    setState(() {
+      _activePoints
+        ..clear()
+        ..add(Offset(
+          (details.localPosition.dx / size.width).clamp(0.0, 1.0).toDouble(),
+          (details.localPosition.dy / size.height).clamp(0.0, 1.0).toDouble(),
+        ));
+    });
+  }
+
+  void _updateStroke(DragUpdateDetails details, Size size) {
+    if (_tool == _PdfReaderTool.browse || size.width <= 0 || size.height <= 0) return;
+    setState(() {
+      _activePoints.add(Offset(
+        (details.localPosition.dx / size.width).clamp(0.0, 1.0).toDouble(),
+        (details.localPosition.dy / size.height).clamp(0.0, 1.0).toDouble(),
+      ));
+    });
+  }
+
+  void _finishStroke(DragEndDetails details) {
+    if (_activePoints.isEmpty) return;
+    final isHighlight = _tool == _PdfReaderTool.highlight;
+    final stroke = _PdfReaderStroke(
+      tool: isHighlight ? 'highlight' : 'pen',
+      points: List<Offset>.from(_activePoints),
+      colorValue: isHighlight ? 0x66FFE066 : 0xFFD4AF37,
+      widthFactor: isHighlight ? 0.045 : 0.008,
+    );
+    setState(() {
+      _strokes.putIfAbsent(_activeStrokePage, () => <_PdfReaderStroke>[]).add(stroke);
+      _activePoints.clear();
+    });
+    unawaited(_saveReaderStateNow());
+  }
+
+  void _undoCurrentPage() {
+    final strokes = _strokes[_currentPage];
+    if (strokes == null || strokes.isEmpty) return;
+    setState(() {
+      strokes.removeLast();
+      if (strokes.isEmpty) _strokes.remove(_currentPage);
+    });
+    unawaited(_saveReaderStateNow());
+  }
+
+  void _toggleBookmark() {
+    setState(() {
+      if (!_bookmarkedPages.add(_currentPage)) {
+        _bookmarkedPages.remove(_currentPage);
+      }
+    });
+    unawaited(_saveReaderStateNow());
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(_bookmarkedPages.contains(_currentPage)
+              ? 'تم حفظ علامة مرجعية لهذه الصفحة'
+              : 'تمت إزالة العلامة المرجعية'),
+          duration: const Duration(seconds: 1),
+        ),
+      );
+    }
+  }
+
+  Widget _buildPage(int pageIndex) {
+    return FutureBuilder<Size>(
+      future: _readPageSize(pageIndex),
+      builder: (context, sizeSnapshot) {
+        if (!sizeSnapshot.hasData) {
+          if (sizeSnapshot.hasError) {
+            return Center(child: Text('تعذر قراءة أبعاد الصفحة: ${sizeSnapshot.error}'));
+          }
+          return Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
+        }
+        return FutureBuilder<Uint8List>(
+          future: _renderPage(pageIndex),
+          builder: (context, pageSnapshot) {
+            if (pageSnapshot.hasError) {
+              return Center(child: Text('تعذر تحميل الصفحة: ${pageSnapshot.error}'));
+            }
+            if (!pageSnapshot.hasData) {
+              return Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
+            }
+            return LayoutBuilder(
+              builder: (context, constraints) {
+                final pageSize = sizeSnapshot.data!;
+                final aspect = pageSize.width / pageSize.height;
+                final maxWidth = (constraints.maxWidth - 20).clamp(1.0, double.infinity).toDouble();
+                final maxHeight = (constraints.maxHeight - 20).clamp(1.0, double.infinity).toDouble();
+                final displayWidth = min(maxWidth, maxHeight * aspect).toDouble();
+                final displayHeight = displayWidth / aspect;
+                final strokes = List<_PdfReaderStroke>.unmodifiable(
+                  _strokes[pageIndex] ?? const <_PdfReaderStroke>[],
+                );
+                final pageContent = SizedBox(
+                  width: displayWidth,
+                  height: displayHeight,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.memory(pageSnapshot.data!, fit: BoxFit.fill, gaplessPlayback: true),
+                      CustomPaint(
+                        painter: _HyPdfAnnotationPainter(
+                          strokes: strokes,
+                          activePoints: _activeStrokePage == pageIndex
+                              ? List<Offset>.unmodifiable(_activePoints)
+                              : const <Offset>[],
+                          activeTool: _tool,
+                        ),
+                      ),
+                      if (_tool != _PdfReaderTool.browse)
+                        GestureDetector(
+                          behavior: HitTestBehavior.opaque,
+                          onPanStart: (details) => _startStroke(details, Size(displayWidth, displayHeight)),
+                          onPanUpdate: (details) => _updateStroke(details, Size(displayWidth, displayHeight)),
+                          onPanEnd: _finishStroke,
+                          child: const SizedBox.expand(),
+                        ),
+                    ],
+                  ),
+                );
+                return Container(
+                  color: HyAcademyPalette.night,
+                  alignment: Alignment.center,
+                  child: _tool == _PdfReaderTool.browse
+                      ? InteractiveViewer(
+                          minScale: 1,
+                          maxScale: 5,
+                          boundaryMargin: const EdgeInsets.all(24),
+                          clipBehavior: Clip.hardEdge,
+                          child: pageContent,
+                        )
+                      : pageContent,
+                );
+              },
+            );
+          },
+        );
+      },
+    );
   }
 
   @override
   void dispose() {
+    _saveDebounce?.cancel();
+    unawaited(_saveReaderStateNow());
+    _pageController.dispose();
     if (!kIsWeb && Platform.isAndroid) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
@@ -6791,11 +7186,24 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
+        backgroundColor: HyAcademyPalette.night,
         appBar: AppBar(
           title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions:  [
+          actions: [
+            IconButton(
+              tooltip: _bookmarkedPages.contains(_currentPage)
+                  ? 'إزالة العلامة المرجعية'
+                  : 'حفظ علامة مرجعية',
+              onPressed: _toggleBookmark,
+              icon: Icon(
+                _bookmarkedPages.contains(_currentPage)
+                    ? Icons.bookmark_rounded
+                    : Icons.bookmark_add_outlined,
+                color: HyAcademyPalette.accent,
+              ),
+            ),
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: 12),
+              padding: const EdgeInsetsDirectional.only(end: 8),
               child: Icon(Icons.lock_outline, color: HyAcademyPalette.success),
             ),
           ],
@@ -6803,8 +7211,8 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
         body: FutureBuilder<int>(
           future: _pageCount,
           builder: (context, countSnapshot) {
-            if (countSnapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator());
+            if (countSnapshot.connectionState == ConnectionState.waiting || !_readerStateReady) {
+              return Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
             }
             if (countSnapshot.hasError) {
               return Center(
@@ -6813,6 +7221,7 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
                   child: Text(
                     'تعذر عرض ملف PDF داخل التطبيق. ${_error ?? countSnapshot.error}',
                     textAlign: TextAlign.center,
+                    style: TextStyle(color: HyAcademyPalette.textSecondary),
                   ),
                 ),
               );
@@ -6820,53 +7229,79 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
             final count = countSnapshot.data ?? 0;
             return Column(
               children: [
-                Expanded(
-                  child: FutureBuilder<Uint8List>(
-                    future: _renderPage(_currentPage),
-                    builder: (context, pageSnapshot) {
-                      if (pageSnapshot.connectionState == ConnectionState.waiting) {
-                        return const Center(child: CircularProgressIndicator());
-                      }
-                      if (pageSnapshot.hasError || !pageSnapshot.hasData) {
-                        return Center(child: Text('تعذر تحميل الصفحة: ${pageSnapshot.error}'));
-                      }
-                      return Container(
-                        color: HyAcademyPalette.surfaceVariant,
-                        alignment: Alignment.center,
-                        child: InteractiveViewer(
-                          minScale: 1,
-                          maxScale: 4,
-                          child: Image.memory(
-                            pageSnapshot.data!,
-                            fit: BoxFit.contain,
-                            gaplessPlayback: true,
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  color: HyAcademyPalette.surface,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      children: [
+                        _readerToolButton(_PdfReaderTool.browse, Icons.pan_tool_alt_outlined, 'تكبير وتحريك'),
+                        _readerToolButton(_PdfReaderTool.pen, Icons.draw_outlined, 'القلم'),
+                        _readerToolButton(_PdfReaderTool.highlight, Icons.border_color_outlined, 'تمييز'),
+                        IconButton(
+                          tooltip: 'تراجع عن آخر رسم في الصفحة',
+                          onPressed: _undoCurrentPage,
+                          icon: Icon(Icons.undo_rounded, color: HyAcademyPalette.textSecondary),
+                        ),
+                        IconButton(
+                          tooltip: 'علامة مرجعية للصفحة الحالية',
+                          onPressed: _toggleBookmark,
+                          icon: Icon(
+                            _bookmarkedPages.contains(_currentPage)
+                                ? Icons.bookmark_added_rounded
+                                : Icons.bookmark_add_outlined,
+                            color: HyAcademyPalette.accent,
                           ),
                         ),
-                      );
-                    },
+                      ],
+                    ),
+                  ),
+                ),
+                Expanded(
+                  child: PageView.builder(
+                    controller: _pageController,
+                    scrollDirection: Axis.vertical,
+                    physics: _tool == _PdfReaderTool.browse
+                        ? const PageScrollPhysics()
+                        : const NeverScrollableScrollPhysics(),
+                    itemCount: count,
+                    onPageChanged: _onPageChanged,
+                    itemBuilder: (context, index) => _buildPage(index),
                   ),
                 ),
                 SafeArea(
                   top: false,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+                    color: HyAcademyPalette.surface,
                     child: Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         IconButton(
                           tooltip: 'الصفحة السابقة',
                           onPressed: _currentPage > 0
-                              ? () => _changePage(_currentPage - 1, count)
+                              ? () => _pageController.previousPage(
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOut,
+                                  )
                               : null,
-                          icon: const Icon(Icons.chevron_right),
+                          icon: const Icon(Icons.keyboard_arrow_up_rounded),
                         ),
-                        Text('صفحة ${_currentPage + 1} من $count'),
+                        Text(
+                          'صفحة ${_currentPage + 1} من $count${_bookmarkedPages.contains(_currentPage) ? ' • محفوظة' : ''}',
+                          style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.w700),
+                        ),
                         IconButton(
                           tooltip: 'الصفحة التالية',
                           onPressed: _currentPage < count - 1
-                              ? () => _changePage(_currentPage + 1, count)
+                              ? () => _pageController.nextPage(
+                                    duration: const Duration(milliseconds: 220),
+                                    curve: Curves.easeOut,
+                                  )
                               : null,
-                          icon: const Icon(Icons.chevron_left),
+                          icon: const Icon(Icons.keyboard_arrow_down_rounded),
                         ),
                       ],
                     ),
@@ -6877,7 +7312,27 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
           },
         ),
       );
+
+  Widget _readerToolButton(_PdfReaderTool tool, IconData icon, String tooltip) {
+    final selected = _tool == tool;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 3),
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: () => setState(() {
+          _tool = tool;
+          _activePoints.clear();
+        }),
+        style: IconButton.styleFrom(
+          backgroundColor: selected ? HyAcademyPalette.accent.withValues(alpha: 0.18) : Colors.transparent,
+          foregroundColor: selected ? HyAcademyPalette.accent : HyAcademyPalette.textSecondary,
+        ),
+        icon: Icon(icon),
+      ),
+    );
+  }
 }
+
 
 class _OfflineCourseVideosScreen extends StatefulWidget {
   final String courseTitle;
@@ -7027,6 +7482,7 @@ class _PaginatedStoreGrid extends StatefulWidget {
   final bool isAdmin;
 
   const _PaginatedStoreGrid({
+    super.key,
     required this.selectedCategory,
     required this.searchQuery,
     required this.isDark,
@@ -7045,6 +7501,7 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
   DocumentSnapshot? _lastDoc;
   bool _isLoading = false;
   bool _hasMore = true;
+  String? _loadError;
   final int _pageSize = 10;
   String get _cacheKey => 'catalog_store_${widget.selectedCategory}_${widget.searchQuery.trim().toLowerCase()}';
 
@@ -7055,17 +7512,21 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
   }
 
   Future<void> _restoreCacheThenLoad() async {
-    final cached = await _readCatalogCache(_cacheKey);
+    final cache = await _readCatalogCache(_cacheKey);
     if (!mounted) return;
-    if (cached != null && cached.isNotEmpty) {
+    if (cache != null) {
+      final cached = (cache['items'] as List).cast<Map<String, dynamic>>();
       final collectionName = widget.selectedCategory == 'العروض' ? 'bundles' : 'products';
-      _lastDoc = await _cachedCatalogCursor(collectionName, cached);
+      _lastDoc = await _cachedCatalogCursor(
+        collectionName,
+        cache['lastDocumentId']?.toString(),
+      );
       if (!mounted) return;
       setState(() {
         _items
           ..clear()
           ..addAll(cached);
-        _hasMore = _lastDoc != null;
+        _hasMore = cache['hasMore'] == true;
       });
       return;
     }
@@ -7086,7 +7547,7 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
 
   Future<void> _loadMore() async {
     if (_isLoading || !_hasMore) return;
-    setState(() => _isLoading = true);
+    setState(() { _isLoading = true; _loadError = null; });
 
     try {
       final collection = widget.selectedCategory == 'العروض'
@@ -7098,11 +7559,17 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
         query = query.startAfterDocument(_lastDoc!);
       }
 
-      final snap = await query.get();
+      final snap = await query.get().timeout(const Duration(seconds: 12));
       final docs = snap.docs;
 
       if (docs.isEmpty) {
         setState(() => _hasMore = false);
+        await _writeCatalogCache(
+          _cacheKey,
+          _items,
+          lastDocumentId: _lastDoc?.id,
+          hasMore: false,
+        );
       } else {
         final newItems = docs.map((d) {
           var data = d.data() as Map<String, dynamic>;
@@ -7123,32 +7590,81 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
           _lastDoc = docs.last;
           _hasMore = docs.length == _pageSize;
         });
-        await _writeCatalogCache(_cacheKey, _items);
+        await _writeCatalogCache(
+          _cacheKey,
+          _items,
+          lastDocumentId: _lastDoc?.id,
+          hasMore: _hasMore,
+        );
       }
     } catch (e) {
+      _loadError = e.toString();
       debugPrint('Load more error: $e');
     } finally {
       if (mounted) setState(() => _isLoading = false);
     }
   }
 
+  Future<void> refreshFromNetwork() async {
+    if (_isLoading || !mounted) return;
+    setState(() {
+      _items.clear();
+      _lastDoc = null;
+      _hasMore = true;
+      _loadError = null;
+    });
+    await _loadMore();
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (_items.isEmpty && !_isLoading && _loadError != null) {
+      return SliverFillRemaining(
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('تعذر تحميل بيانات المتجر حالياً. يمكنك إعادة المحاولة.',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: HyAcademyPalette.textSecondary)),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: refreshFromNetwork,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('إعادة المحاولة'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     if (_items.isEmpty && !_isLoading) {
       return SliverFillRemaining(
-        child: FutureBuilder(
-          future: _loadMore(),
-          builder: (context, snapshot) {
-            if (snapshot.connectionState == ConnectionState.waiting) {
-              return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
-            }
-            if (_items.isEmpty) {
-              return  Center(
-                  child: Text('لا توجد منتجات أو عروض مضافة بعد',
-                      style: TextStyle(color: HyAcademyPalette.textMuted)));
-            }
-            return const SizedBox.shrink();
-          },
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                _hasMore
+                    ? 'لا توجد نتائج في الصفحة الحالية. حمّل الصفحة التالية للمتابعة.'
+                    : 'لا توجد منتجات أو عروض مضافة بعد',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: HyAcademyPalette.textMuted),
+              ),
+              const SizedBox(height: 8),
+              TextButton.icon(
+                onPressed: _isLoading ? null : refreshFromNetwork,
+                icon: const Icon(Icons.refresh_rounded),
+                label: const Text('تحديث المتجر'),
+              ),
+              if (_hasMore)
+                TextButton.icon(
+                  onPressed: _loadMore,
+                  icon: const Icon(Icons.download_rounded),
+                  label: const Text('تحميل الصفحة التالية'),
+                ),
+            ],
+          ),
         ),
       );
     }
@@ -7435,17 +7951,18 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
   }
 
   Future<void> _restoreCacheThenLoad() async {
-    final cached = await _readCatalogCache(_cacheKey);
+    final cache = await _readCatalogCache(_cacheKey);
     if (!mounted) return;
-    if (cached != null && cached.isNotEmpty) {
+    if (cache != null) {
+      final cached = (cache['items'] as List).cast<Map<String, dynamic>>();
       await _applyLocalActivationSnapshots(widget.userUid, cached, 'courses');
-      _lastDoc = await _cachedCatalogCursor('courses', cached);
+      _lastDoc = await _cachedCatalogCursor('courses', cache['lastDocumentId']?.toString());
       if (!mounted) return;
       setState(() {
         _items
           ..clear()
           ..addAll(cached);
-        _hasMore = _lastDoc != null;
+        _hasMore = cache['hasMore'] == true;
       });
       return;
     }
@@ -7488,7 +8005,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
             .limit(_pageSize);
         if (_lastDoc != null) query = query.startAfterDocument(_lastDoc!);
 
-        final snap = await query.get();
+        final snap = await query.get().timeout(const Duration(seconds: 12));
         if (!mounted || generation != _generation) return;
         final docs = snap.docs;
         if (docs.isEmpty) {
@@ -7511,7 +8028,6 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
             .where((item) => !existingIds.contains(item['id']))
             .toList();
         _items.addAll(uniqueItems);
-        await _writeCatalogCache(_cacheKey, _items);
         _lastDoc = docs.last;
         _hasMore = docs.length == _pageSize;
         if (!_hasMore) reachedEnd = true;
@@ -7520,9 +8036,67 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
         if (_items.isNotEmpty || !_hasMore) break;
       }
       if (reachedEnd) _hasMore = false;
+      await _writeCatalogCache(
+        _cacheKey,
+        _items,
+        lastDocumentId: _lastDoc?.id,
+        hasMore: _hasMore,
+      );
     } catch (e, st) {
       debugPrint('Load university courses error: $e\n$st');
       if (mounted && generation == _generation) _loadError = e.toString();
+    } finally {
+      if (mounted && generation == _generation) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _refreshFromNetwork() async {
+    if (!mounted || _isLoading) return;
+    final generation = ++_generation;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final refreshed = <Map<String, dynamic>>[];
+      DocumentSnapshot? cursor;
+      var hasMore = true;
+      while (refreshed.isEmpty && hasMore) {
+        Query query = FirebaseFirestore.instance
+            .collection('courses')
+            .where('university', isEqualTo: widget.selectedUni)
+            .limit(_pageSize);
+        if (cursor != null) query = query.startAfterDocument(cursor);
+        final snapshot = await query.get().timeout(const Duration(seconds: 12));
+        if (!mounted || generation != _generation) return;
+        final docs = snapshot.docs;
+        if (docs.isEmpty) {
+          hasMore = false;
+          break;
+        }
+        cursor = docs.last;
+        hasMore = docs.length == _pageSize;
+        refreshed.addAll(docs.map((doc) {
+          final item = Map<String, dynamic>.from(doc.data() as Map<String, dynamic>);
+          item['id'] = doc.id;
+          return item;
+        }).where((item) => widget.selectedCollege == null ||
+            (item['college'] ?? '').toString().trim() == widget.selectedCollege!.trim()));
+      }
+      await _applyLocalActivationSnapshots(widget.userUid, refreshed, 'courses');
+      _lastDoc = cursor;
+      _hasMore = hasMore;
+      _items
+        ..clear()
+        ..addAll(refreshed);
+      await _writeCatalogCache(
+        _cacheKey,
+        _items,
+        lastDocumentId: _lastDoc?.id,
+        hasMore: _hasMore,
+      );
+    } catch (error) {
+      if (mounted && generation == _generation) _loadError = error.toString();
     } finally {
       if (mounted && generation == _generation) setState(() => _isLoading = false);
     }
@@ -7554,12 +8128,20 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
         child: Column(mainAxisSize: MainAxisSize.min, children: [
            Text('لا توجد مقررات منشورة لهذه الكلية حالياً.',
               style: TextStyle(color: HyAcademyPalette.textMuted)),
-          if (_hasMore) TextButton(onPressed: _loadMore, child: const Text('تحديث')),
+          TextButton.icon(
+            onPressed: _isLoading ? null : _refreshFromNetwork,
+            icon: const Icon(Icons.refresh_rounded),
+            label: const Text('تحديث'),
+          ),
         ]),
       );
     }
 
-    return GridView.builder(
+    return RefreshIndicator(
+      onRefresh: _refreshFromNetwork,
+      color: HyAcademyPalette.accent,
+      child: GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.68,
@@ -7646,6 +8228,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
           ),
         );
       },
+      ),
     );
   }
 }
@@ -7692,17 +8275,18 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
   }
 
   Future<void> _restoreCacheThenLoad() async {
-    final cached = await _readCatalogCache(_cacheKey);
+    final cache = await _readCatalogCache(_cacheKey);
     if (!mounted) return;
-    if (cached != null && cached.isNotEmpty) {
+    if (cache != null) {
+      final cached = (cache['items'] as List).cast<Map<String, dynamic>>();
       await _applyLocalActivationSnapshots(widget.userUid, cached, 'training_courses');
-      _lastDoc = await _cachedCatalogCursor('training_courses', cached);
+      _lastDoc = await _cachedCatalogCursor('training_courses', cache['lastDocumentId']?.toString());
       if (!mounted) return;
       setState(() {
         _items
           ..clear()
           ..addAll(cached);
-        _hasMore = _lastDoc != null;
+        _hasMore = cache['hasMore'] == true;
       });
       return;
     }
@@ -7743,7 +8327,7 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
             .where('category', isEqualTo: widget.selectedCategory)
             .limit(_pageSize);
         if (_lastDoc != null) query = query.startAfterDocument(_lastDoc!);
-        final snap = await query.get();
+        final snap = await query.get().timeout(const Duration(seconds: 12));
         if (!mounted || generation != _generation) return;
         final docs = snap.docs;
         if (docs.isEmpty) { _hasMore = false; break; }
@@ -7759,14 +8343,71 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
         }).toList();
         final existingIds = _items.map((item) => item['id']).toSet();
         _items.addAll(pageItems.where((item) => !existingIds.contains(item['id'])));
-        await _writeCatalogCache(_cacheKey, _items);
         _lastDoc = docs.last;
         _hasMore = docs.length == _pageSize;
         if (_items.isNotEmpty || !_hasMore) break;
       }
+      await _writeCatalogCache(
+        _cacheKey,
+        _items,
+        lastDocumentId: _lastDoc?.id,
+        hasMore: _hasMore,
+      );
     } catch (e, st) {
       debugPrint('Load training courses error: $e\n$st');
       if (mounted && generation == _generation) _loadError = e.toString();
+    } finally {
+      if (mounted && generation == _generation) setState(() => _isLoading = false);
+    }
+  }
+
+  Future<void> _refreshFromNetwork() async {
+    if (!mounted || _isLoading) return;
+    final generation = ++_generation;
+    setState(() {
+      _isLoading = true;
+      _loadError = null;
+    });
+    try {
+      final refreshed = <Map<String, dynamic>>[];
+      DocumentSnapshot? cursor;
+      var hasMore = true;
+      while (refreshed.isEmpty && hasMore) {
+        Query query = FirebaseFirestore.instance
+            .collection('training_courses')
+            .where('category', isEqualTo: widget.selectedCategory)
+            .limit(_pageSize);
+        if (cursor != null) query = query.startAfterDocument(cursor);
+        final snapshot = await query.get().timeout(const Duration(seconds: 12));
+        if (!mounted || generation != _generation) return;
+        final docs = snapshot.docs;
+        if (docs.isEmpty) {
+          hasMore = false;
+          break;
+        }
+        cursor = docs.last;
+        hasMore = docs.length == _pageSize;
+        refreshed.addAll(docs.map((doc) {
+          final item = Map<String, dynamic>.from(doc.data() as Map<String, dynamic>);
+          item['id'] = doc.id;
+          return item;
+        }).where((item) => widget.selectedSubCategory == 'عام' ||
+            (item['subCategory'] ?? '').toString().trim() == widget.selectedSubCategory.trim()));
+      }
+      await _applyLocalActivationSnapshots(widget.userUid, refreshed, 'training_courses');
+      _lastDoc = cursor;
+      _hasMore = hasMore;
+      _items
+        ..clear()
+        ..addAll(refreshed);
+      await _writeCatalogCache(
+        _cacheKey,
+        _items,
+        lastDocumentId: _lastDoc?.id,
+        hasMore: _hasMore,
+      );
+    } catch (error) {
+      if (mounted && generation == _generation) _loadError = error.toString();
     } finally {
       if (mounted && generation == _generation) setState(() => _isLoading = false);
     }
@@ -7789,8 +8430,21 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
           ]),
         ));
       }
-      return  Center(child: Text('لا توجد دورات تدريبية منشورة لهذا التخصص حالياً.',
-          style: TextStyle(color: HyAcademyPalette.textMuted)));
+      return Center(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('لا توجد دورات تدريبية منشورة لهذا التخصص حالياً.',
+                style: TextStyle(color: HyAcademyPalette.textMuted)),
+            const SizedBox(height: 8),
+            TextButton.icon(
+              onPressed: _isLoading ? null : _refreshFromNetwork,
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('تحديث'),
+            ),
+          ],
+        ),
+      );
     }
 
     final query = _searchQuery.trim().toLowerCase();
@@ -7835,7 +8489,11 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
                     ),
                   ]),
                 )
-              : GridView.builder(
+              : RefreshIndicator(
+                  onRefresh: _refreshFromNetwork,
+                  color: HyAcademyPalette.accent,
+                  child: GridView.builder(
+      physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
         crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.66,
@@ -7907,7 +8565,8 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
           ),
         );
       },
-              ),
+                  ),
+                ),
         ),
       ],
     );
@@ -7927,7 +8586,12 @@ class AdminDashboard extends StatefulWidget {
 class _AdminDashboardState extends State<AdminDashboard> {
   int _selectedTab = 0;
 
-  Future<void> _chooseBunnyVideoFor(TextEditingController controller, String section, {String? videoTitle}) async {
+  Future<void> _chooseBunnyVideoFor(
+    TextEditingController controller,
+    String section, {
+    String? videoTitle,
+    String courseId = 'draft',
+  }) async {
     try {
       final picked = await FilePicker.platform.pickFiles(type: FileType.video, allowMultiple: false, withData: false);
       if (picked == null || picked.files.isEmpty) return;
@@ -7940,7 +8604,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
       if (!mounted) return;
       final progress = ValueNotifier<double>(0);
       final upload = BunnyStreamService().uploadVideo(
-        file: file, title: title, section: section,
+        file: file,
+        title: title,
+        section: section,
+        courseId: courseId,
         onProgress: (sent, total) { if (total > 0) progress.value = sent / total; },
       );
       final result = await showDialog<Map<String, dynamic>>(
@@ -8008,6 +8675,10 @@ class _AdminDashboardState extends State<AdminDashboard> {
   final _adUrlController = TextEditingController();
   bool _isAdVideo = false;
   bool _isAdActive = true;
+  bool _isUploadingAdVideo = false;
+  String _adStoragePath = '';
+  String _previousAdStoragePath = '';
+  final Set<String> _hiddenBroadcastNotificationIds = <String>{};
 
 final _courseTitleController = TextEditingController();
   final _courseDescriptionController = TextEditingController();
@@ -8060,6 +8731,7 @@ final _courseTitleController = TextEditingController();
   final TextEditingController _salesSearchController = TextEditingController();
   Stream<QuerySnapshot<Map<String, dynamic>>>? _salesLogStreamCache;
   Stream<QuerySnapshot<Map<String, dynamic>>>? _salesStatsStreamCache;
+  Stream<QuerySnapshot<Map<String, dynamic>>>? _broadcastNotificationStreamCache;
   String salesSearchQuery = '';
   String salesDateFilter = 'الكل';
   final Set<String> _selectedSalesIds = {};
@@ -8097,6 +8769,13 @@ final _courseTitleController = TextEditingController();
           .collection('sales_log')
           .orderBy('purchasedAt', descending: true)
           .limit(500)
+          .snapshots();
+
+  Stream<QuerySnapshot<Map<String, dynamic>>> get _broadcastNotificationStream =>
+      _broadcastNotificationStreamCache ??= FirebaseFirestore.instance
+          .collection('broadcast_notifications')
+          .orderBy('timestamp', descending: true)
+          .limit(20)
           .snapshots();
 
   @override
@@ -8205,17 +8884,23 @@ final _courseTitleController = TextEditingController();
   }
 
   void _loadActiveAdBanner() async {
-    DocumentSnapshot doc =
-        await FirebaseFirestore.instance.collection('ads').doc('main_banner').get();
-    if (doc.exists && doc.data() != null) {
-      var data = doc.data() as Map<String, dynamic>;
-      if (data['url'] != null) {
-        setState(() {
-          _adUrlController.text = data['url'];
-          _isAdVideo = data['isVideo'] ?? false;
-          _isAdActive = data['isActive'] ?? true;
-        });
-      }
+    try {
+      final doc = await FirebaseFirestore.instance
+          .collection('ads')
+          .doc('main_banner')
+          .get()
+          .timeout(const Duration(seconds: 10));
+      if (!mounted || !doc.exists || doc.data() == null) return;
+      final data = doc.data() as Map<String, dynamic>;
+      setState(() {
+        _adUrlController.text = (data['url'] ?? '').toString();
+        _isAdVideo = data['isVideo'] == true;
+        _isAdActive = data['isActive'] != false;
+        _adStoragePath = (data['storagePath'] ?? '').toString();
+        _previousAdStoragePath = _adStoragePath;
+      });
+    } catch (error) {
+      debugPrint('Active ad banner load deferred: $error');
     }
   }
 
@@ -8289,33 +8974,186 @@ final _courseTitleController = TextEditingController();
         .showSnackBar(const SnackBar(content: Text('تم تحديث رقم الواتساب بنجاح! 📱')));
   }
 
+  Future<void> _pickAndUploadAdVideo() async {
+    try {
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        allowMultiple: false,
+        withData: false,
+      );
+      if (picked == null || picked.files.isEmpty) return;
+      final pickedFile = picked.files.single;
+      final path = pickedFile.path;
+      if (path == null || path.isEmpty) throw StateError('تعذر الوصول إلى ملف الفيديو المحدد.');
+      final extension = pickedFile.extension?.toLowerCase() ?? path.split('.').last.toLowerCase();
+      if (extension != 'mp4') throw const FormatException('اختر ملف فيديو بصيغة MP4 فقط.');
+      final file = File(path);
+      final length = await file.length();
+      if (length <= 0) throw StateError('ملف الفيديو فارغ.');
+      if (length > _supabaseFreeMaxFileBytes) {
+        _showSupabaseFileLimitMessage();
+        return;
+      }
+      if (mounted) setState(() => _isUploadingAdVideo = true);
+      final bytes = await file.readAsBytes();
+      final safeName = pickedFile.name
+          .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
+          .replaceAll(RegExp(r'_+'), '_');
+      final storagePath = 'ads/${DateTime.now().millisecondsSinceEpoch}_$safeName';
+      await Supabase.instance.client.storage.from('images').uploadBinary(
+        storagePath,
+        bytes,
+        fileOptions: const FileOptions(
+          cacheControl: '3600',
+          contentType: 'video/mp4',
+          upsert: false,
+        ),
+      );
+      final publicUrl = Supabase.instance.client.storage.from('images').getPublicUrl(storagePath);
+      if (!mounted) return;
+      setState(() {
+        _adUrlController.text = publicUrl;
+        _adStoragePath = storagePath;
+        _isAdVideo = true;
+        _isAdActive = true;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم رفع فيديو الإعلان إلى Supabase. اضغط حفظ ونشر لتفعيله.')) ,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر رفع فيديو الإعلان: $error')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _isUploadingAdVideo = false);
+    }
+  }
+
   void _saveAdBanner() async {
-    String url = _adUrlController.text.trim();
+    final url = _adUrlController.text.trim();
     if (url.isEmpty) {
-      ScaffoldMessenger.of(context)
-          .showSnackBar(const SnackBar(content: Text('الرجاء إدخال رابط أو رفع فيديو الإعلان')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('الرجاء إدخال رابط الإعلان أو رفع ملف MP4 من الجهاز.')),
+      );
       return;
     }
-    await FirebaseFirestore.instance.collection('ads').doc('main_banner').set({
-      'url': url,
-      'isVideo': _isAdVideo,
-      'isActive': _isAdActive,
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('تم نشر وتحديث الإعلان في المتجر بنجاح! 📢')));
+    try {
+      await FirebaseFirestore.instance.collection('ads').doc('main_banner').set({
+        'url': url,
+        'isVideo': _isAdVideo,
+        'isActive': _isAdActive,
+        'storageBucket': _adStoragePath.isEmpty ? '' : 'images',
+        'storagePath': _adStoragePath,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      final oldPath = _previousAdStoragePath;
+      if (oldPath.isNotEmpty && oldPath != _adStoragePath) {
+        try {
+          await Supabase.instance.client.storage.from('images').remove([oldPath]);
+        } catch (cleanupError) {
+          debugPrint('Previous ad asset cleanup failed: $cleanupError');
+        }
+      }
+      _previousAdStoragePath = _adStoragePath;
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حفظ الإعلان ونشره في المتجر.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر حفظ الإعلان: $error')),
+        );
+      }
+    }
   }
 
   void _deleteAdBanner() async {
-    await FirebaseFirestore.instance.collection('ads').doc('main_banner').delete();
+    final ref = FirebaseFirestore.instance.collection('ads').doc('main_banner');
+    final previousUrl = _adUrlController.text;
+    final previousStoragePath = _adStoragePath;
+    final retainedStoragePath = _previousAdStoragePath;
+    final previousIsVideo = _isAdVideo;
+    final previousIsActive = _isAdActive;
+
+    // Hide the banner immediately; restore the form if remote deletion fails.
     _adUrlController.clear();
-    setState(() {
-      _isAdActive = false;
-      _isAdVideo = false;
-    });
-    if (!mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('تم حذف الإعلان نهائياً')));
+    if (mounted) {
+      setState(() {
+        _adStoragePath = '';
+        _previousAdStoragePath = '';
+        _isAdVideo = false;
+        _isAdActive = false;
+      });
+    }
+
+    try {
+      final snap = await ref.get().timeout(const Duration(seconds: 12));
+      final data = snap.data() ?? <String, dynamic>{};
+      final storedPath = (data['storagePath'] ?? previousStoragePath).toString().trim();
+      String legacyPath = '';
+      final legacyUrl = (data['url'] ?? previousUrl).toString();
+      const marker = '/storage/v1/object/public/images/';
+      final markerIndex = legacyUrl.indexOf(marker);
+      if (markerIndex >= 0) {
+        legacyPath = Uri.decodeComponent(legacyUrl.substring(markerIndex + marker.length));
+      }
+      final paths = <String>{
+        if (storedPath.isNotEmpty) storedPath,
+        if (legacyPath.isNotEmpty) legacyPath,
+        if (previousStoragePath.isNotEmpty) previousStoragePath,
+        if (retainedStoragePath.isNotEmpty) retainedStoragePath,
+      }.toList();
+      if (paths.isNotEmpty) {
+        await Supabase.instance.client.storage
+            .from('images')
+            .remove(paths)
+            .timeout(const Duration(seconds: 20));
+      }
+      if (snap.exists) {
+        await ref.delete().timeout(const Duration(seconds: 12));
+      }
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('تم حذف الإعلان وسجلّه وملف Supabase المرتبط به.')),
+      );
+    } catch (error) {
+      if (mounted) {
+        _adUrlController.text = previousUrl;
+        setState(() {
+          _adStoragePath = previousStoragePath;
+          _previousAdStoragePath = retainedStoragePath;
+          _isAdVideo = previousIsVideo;
+          _isAdActive = previousIsActive;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر إكمال الحذف من Firestore أو Supabase؛ أُعيدت بيانات الإعلان لتتمكن من المحاولة مجدداً: $error')),
+        );
+      }
+    }
+  }
+
+  Future<void> _deleteBroadcastNotification(DocumentSnapshot<Map<String, dynamic>> doc) async {
+    final id = doc.id;
+    if (_hiddenBroadcastNotificationIds.contains(id)) return;
+    setState(() => _hiddenBroadcastNotificationIds.add(id));
+    try {
+      // Firestore applies the deletion to its local view immediately and
+      // queues the write for synchronization when connectivity returns.
+      await FirebaseFirestore.instance
+          .collection('broadcast_notifications')
+          .doc(id)
+          .delete();
+    } catch (error) {
+      if (mounted) {
+        setState(() => _hiddenBroadcastNotificationIds.remove(id));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('تعذر حذف الإشعار من سجل Firestore: $error')),
+        );
+      }
+    }
   }
 
   void _sendFcmBroadcast() async {
@@ -8907,169 +9745,427 @@ final _courseTitleController = TextEditingController();
     final imageController = TextEditingController(text: (data['imageUrl'] ?? '').toString());
     final priceController = TextEditingController(text: (data['price'] ?? '').toString());
     final pdfController = TextEditingController(text: (data['pdfUrl'] ?? '').toString());
-    final lecturesController = TextEditingController(
-      text: JsonEncoder.withIndent('  ').convert(data['lectures'] ?? <dynamic>[]),
-    );
-    await showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        backgroundColor: HyAcademyPalette.surface,
-        title:  Text('تعديل بيانات الكورس والمحاضرات', style: TextStyle(color: HyAcademyPalette.accent)),
-        content: SizedBox(
-          width: 650,
-          child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
-            TextField(controller: titleController, decoration: const InputDecoration(labelText: 'اسم الكورس', filled: true)),
-            const SizedBox(height: 8),
-            TextField(controller: descriptionController, minLines: 2, maxLines: 4, decoration: const InputDecoration(labelText: 'نبذة عن الكورس', filled: true)),
-            const SizedBox(height: 8),
-            TextField(controller: imageController, decoration: const InputDecoration(labelText: 'رابط غلاف Supabase', filled: true)),
-            const SizedBox(height: 8),
-            TextField(controller: priceController, decoration: const InputDecoration(labelText: 'السعر المعروض', filled: true)),
-            const SizedBox(height: 8),
-            TextField(controller: pdfController, decoration: const InputDecoration(labelText: 'رابط PDF الرئيسي / Google Drive', filled: true)),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: ElevatedButton.icon(
-                icon:  Icon(Icons.cloud_upload, color: HyAcademyPalette.onAccent),
-                label:  Text('رفع فيديو جديد إلى Bunny وإضافته للمحاضرات', style: TextStyle(color: HyAcademyPalette.onAccent)),
-                style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
-                onPressed: () async {
-                  final tempGuid = TextEditingController();
-                  final section = collection == 'training_courses' ? 'training' : 'university';
-                  await _chooseBunnyVideoFor(tempGuid, section, videoTitle: 'محاضرة جديدة - ${titleController.text.trim()}');
-                  if (tempGuid.text.trim().isNotEmpty) {
-                    try {
-                      final decoded = jsonDecode(lecturesController.text);
-                      if (decoded is! List) throw const FormatException('قائمة المحاضرات غير صالحة');
-                      decoded.add({'title': 'محاضرة جديدة', 'videoGuid': tempGuid.text.trim(), 'pdfUrl': '', 'questionBankUrl': ''});
-                      lecturesController.text = const JsonEncoder.withIndent('  ').convert(decoded);
-                    } catch (e) {
-                      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تم رفع الفيديو لكن تعذر إضافته تلقائياً: $e')));
-                    }
-                  }
-                  tempGuid.dispose();
-                },
+    final section = collection == 'training_courses' ? 'training' : 'university';
+    final originalVideoGuids = <String>{};
+    final deletedVideoGuids = <String>{};
+    final lectureEditors = <Map<String, TextEditingController>>[];
+    final savingAttachmentRows = <int>{};
+
+    Map<String, TextEditingController> makeLectureEditor(Map<String, dynamic> lecture) {
+      final videoGuid = (lecture['videoGuid'] ?? '').toString().trim();
+      if (videoGuid.isNotEmpty) originalVideoGuids.add(videoGuid);
+      return <String, TextEditingController>{
+        'title': TextEditingController(text: (lecture['title'] ?? '').toString()),
+        'videoGuid': TextEditingController(text: videoGuid),
+        'pdfUrl': TextEditingController(text: (lecture['pdfUrl'] ?? lecture['pdf'] ?? '').toString()),
+        'questionBankUrl': TextEditingController(
+          text: (lecture['questionBankUrl'] ?? lecture['questionBank'] ?? '').toString(),
+        ),
+      };
+    }
+
+    final rawLectures = data['lectures'];
+    if (rawLectures is List) {
+      for (final item in rawLectures) {
+        if (item is Map) lectureEditors.add(makeLectureEditor(Map<String, dynamic>.from(item)));
+      }
+    }
+    if (lectureEditors.isEmpty) {
+      lectureEditors.add(makeLectureEditor(<String, dynamic>{'title': 'المحاضرة الأولى'}));
+    }
+
+    Future<void> removeLectureAt(
+      int index,
+      BuildContext dialogContext,
+      StateSetter setDialogState,
+    ) async {
+      final editor = lectureEditors[index];
+      final guid = editor['videoGuid']!.text.trim();
+      final confirmed = await showDialog<bool>(
+        context: dialogContext,
+        builder: (confirmContext) => AlertDialog(
+          backgroundColor: HyAcademyPalette.surface,
+          title: const Text('حذف المحاضرة'),
+          content: Text(guid.isEmpty
+              ? 'هل تريد حذف هذه المحاضرة من الكورس؟'
+              : 'سيتم حذف المحاضرة والفيديو المرتبط بها نهائياً من Bunny Stream وإزالة مرجع الفيديو من Firestore. هل تريد المتابعة؟'),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(confirmContext, false), child: const Text('إلغاء')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
+              onPressed: () => Navigator.pop(confirmContext, true),
+              child: const Text('حذف نهائي'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+      if (guid.isNotEmpty) {
+        try {
+          await BunnyStreamService().deleteVideo(guid);
+          deletedVideoGuids.add(guid);
+        } catch (error) {
+          if (mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(content: Text('لم تُحذف المحاضرة لأن حذف فيديو Bunny فشل: $error')),
+            );
+          }
+          return;
+        }
+      }
+      for (final controller in editor.values) {
+        controller.dispose();
+      }
+      setDialogState(() => lectureEditors.removeAt(index));
+    }
+
+    List<Map<String, dynamic>> buildNormalizedLectureRows() {
+      return lectureEditors.map((editor) => <String, dynamic>{
+        'title': editor['title']!.text.trim().isEmpty
+            ? 'محاضرة'
+            : editor['title']!.text.trim(),
+        'videoGuid': editor['videoGuid']!.text.trim(),
+        'pdfUrl': editor['pdfUrl']!.text.trim(),
+        'questionBankUrl': editor['questionBankUrl']!.text.trim(),
+      }).where((lecture) =>
+        (lecture['title'] as String).isNotEmpty ||
+        (lecture['videoGuid'] as String).isNotEmpty ||
+        (lecture['pdfUrl'] as String).isNotEmpty ||
+        (lecture['questionBankUrl'] as String).isNotEmpty,
+      ).toList();
+    }
+
+    Future<void> saveLectureAttachments(
+      int rowIndex, StateSetter setDialogState, BuildContext dialogContext) async {
+      if (rowIndex < 0 || rowIndex >= lectureEditors.length || savingAttachmentRows.contains(rowIndex)) return;
+      setDialogState(() => savingAttachmentRows.add(rowIndex));
+      try {
+        final normalized = buildNormalizedLectureRows();
+        await FirebaseFirestore.instance.collection(collection).doc(doc.id).update({
+          'lectures': normalized,
+          'updatedAt': FieldValue.serverTimestamp(),
+        }).timeout(const Duration(seconds: 12));
+        await _invalidateCatalogCaches();
+        final guids = normalized
+            .map((lecture) => (lecture['videoGuid'] ?? '').toString())
+            .where((guid) => guid.isNotEmpty)
+            .toSet()
+            .toList();
+        if (guids.isNotEmpty) {
+          try {
+            await BunnyStreamService().linkVideosToCourse(
+              courseId: doc.id,
+              section: section,
+              videoGuids: guids,
+            ).timeout(const Duration(seconds: 12));
+          } catch (error) {
+            debugPrint('Bunny attachment-save indexing deferred: $error');
+          }
+        }
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('تم حفظ روابط ملفات المحاضرات في Firestore.')),
+          );
+        }
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر حفظ روابط ملفات المحاضرة: $error')),
+          );
+        }
+      } finally {
+        if (dialogContext.mounted) setDialogState(() => savingAttachmentRows.remove(rowIndex));
+      }
+    }
+
+    try {
+      await showDialog<void>(
+        context: context,
+        builder: (dialogContext) => StatefulBuilder(
+          builder: (dialogContext, setDialogState) => AlertDialog(
+            backgroundColor: HyAcademyPalette.surface,
+            title: Text(
+              section == 'training' ? 'إدارة محاضرات الدورة التدريبية' : 'إدارة محاضرات الكورس الجامعي',
+              style: TextStyle(color: HyAcademyPalette.accent),
+            ),
+            content: SizedBox(
+              width: 700,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    TextField(
+                      controller: titleController,
+                      decoration: const InputDecoration(labelText: 'اسم الكورس / الدورة', filled: true),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: descriptionController,
+                      minLines: 2,
+                      maxLines: 4,
+                      decoration: const InputDecoration(labelText: 'نبذة الكورس', filled: true),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: imageController,
+                      decoration: const InputDecoration(labelText: 'رابط غلاف Supabase', filled: true),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: priceController,
+                      decoration: const InputDecoration(labelText: 'السعر المعروض', filled: true),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: pdfController,
+                      decoration: const InputDecoration(labelText: 'رابط PDF الرئيسي / Google Drive', filled: true),
+                    ),
+                    const SizedBox(height: 18),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'المحاضرات (${lectureEditors.length})',
+                            style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold),
+                          ),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => setDialogState(() {
+                            lectureEditors.add(makeLectureEditor(<String, dynamic>{
+                              'title': 'المحاضرة ${lectureEditors.length + 1}',
+                            }));
+                          }),
+                          icon: const Icon(Icons.add),
+                          label: const Text('إضافة محاضرة'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...lectureEditors.asMap().entries.map((entry) {
+                      final index = entry.key;
+                      final editor = entry.value;
+                      return Container(
+                        key: ValueKey('managed_${doc.id}_lecture_$index'),
+                        margin: const EdgeInsets.only(bottom: 12),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: HyAcademyPalette.card,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(color: HyAcademyPalette.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    'المحاضرة ${index + 1}',
+                                    style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold),
+                                  ),
+                                ),
+                                IconButton(
+                                  tooltip: 'حذف المحاضرة والفيديو المرتبط بها',
+                                  onPressed: () => removeLectureAt(index, dialogContext, setDialogState),
+                                  icon: Icon(Icons.delete_forever, color: HyAcademyPalette.error),
+                                ),
+                              ],
+                            ),
+                            TextField(
+                              controller: editor['title'],
+                              decoration: const InputDecoration(labelText: 'عنوان المحاضرة', filled: true),
+                            ),
+                            const SizedBox(height: 8),
+                            TextField(
+                              controller: editor['videoGuid'],
+                              decoration: InputDecoration(
+                                labelText: 'معرّف فيديو Bunny (videoGuid)',
+                                hintText: 'يمكن تغييره أو لصق معرّف الفيديو الجديد',
+                                filled: true,
+                                suffixIcon: IconButton(
+                                  tooltip: 'حذف الفيديو نهائياً من Bunny',
+                                  icon: Icon(Icons.delete_outline, color: HyAcademyPalette.error),
+                                  onPressed: () async {
+                                    final guid = editor['videoGuid']!.text.trim();
+                                    if (guid.isEmpty) return;
+                                    final confirmed = await showDialog<bool>(
+                                      context: dialogContext,
+                                      builder: (confirmContext) => AlertDialog(
+                                        backgroundColor: HyAcademyPalette.surface,
+                                        title: const Text('حذف الفيديو'),
+                                        content: const Text('سيتم حذف الفيديو نهائياً من Bunny Stream، مع الإبقاء على بيانات المحاضرة وروابط ملفاتها.'),
+                                        actions: [
+                                          TextButton(onPressed: () => Navigator.pop(confirmContext, false), child: const Text('إلغاء')),
+                                          ElevatedButton(
+                                            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
+                                            onPressed: () => Navigator.pop(confirmContext, true),
+                                            child: const Text('حذف الفيديو'),
+                                          ),
+                                        ],
+                                      ),
+                                    );
+                                    if (confirmed != true) return;
+                                    try {
+                                      await BunnyStreamService().deleteVideo(guid);
+                                      deletedVideoGuids.add(guid);
+                                      editor['videoGuid']!.clear();
+                                      setDialogState(() {});
+                                    } catch (error) {
+                                      if (mounted) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          SnackBar(content: Text('تعذر حذف الفيديو من Bunny: $error')),
+                                        );
+                                      }
+                                    }
+                                  },
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: OutlinedButton.icon(
+                                onPressed: () async {
+                                  await _chooseBunnyVideoFor(
+                                    editor['videoGuid']!,
+                                    section,
+                                    videoTitle: editor['title']!.text,
+                                    courseId: doc.id,
+                                  );
+                                  if (dialogContext.mounted) setDialogState(() {});
+                                },
+                                icon: const Icon(Icons.video_library_outlined),
+                                label: const Text('اختيار فيديو من الجهاز ورفعه إلى Bunny'),
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            TextField(
+                              controller: editor['pdfUrl'],
+                              keyboardType: TextInputType.url,
+                              decoration: const InputDecoration(
+                                labelText: 'رابط PDF للمحاضرة / Google Drive',
+                                filled: true,
+                              ),
+                            ),
+                            const SizedBox(height: 7),
+                            TextField(
+                              controller: editor['questionBankUrl'],
+                              keyboardType: TextInputType.url,
+                              decoration: const InputDecoration(
+                                labelText: 'رابط بنك الأسئلة ونماذج الامتحانات',
+                                filled: true,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: OutlinedButton.icon(
+                                onPressed: savingAttachmentRows.contains(index)
+                                    ? null
+                                    : () => saveLectureAttachments(index, setDialogState, dialogContext),
+                                icon: savingAttachmentRows.contains(index)
+                                    ? const SizedBox(width: 16, height: 16,
+                                        child: CircularProgressIndicator(strokeWidth: 2))
+                                    : const Icon(Icons.save_outlined),
+                                label: Text(savingAttachmentRows.contains(index)
+                                    ? 'جارٍ حفظ روابط الملفات...'
+                                    : 'حفظ روابط PDF وبنك الأسئلة لهذه المحاضرة'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    Text(
+                      'تُحفظ المحاضرات وروابط ملفاتها مع الكورس نفسه. حذف المحاضرة يحذف فيديو Bunny المرتبط بها أيضاً.',
+                      style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
+                    ),
+                  ],
+                ),
               ),
             ),
-            const SizedBox(height: 8),
-            TextField(
-              controller: lecturesController,
-              minLines: 8,
-              maxLines: 16,
-              decoration: const InputDecoration(
-                labelText: 'بيانات المحاضرات بصيغة JSON',
-                helperText: 'لكل محاضرة: title وvideoGuid وpdfUrl وquestionBankUrl. يجب أن تبقى البيانات قائمة JSON صحيحة.',
-                alignLabelWithHint: true,
-                filled: true,
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(dialogContext),
+                child: const Text('إغلاق دون حفظ'),
               ),
-            ),
-            const SizedBox(height: 8),
-            Align(
-              alignment: Alignment.centerRight,
-              child: OutlinedButton.icon(
+              ElevatedButton.icon(
                 icon: const Icon(Icons.save_outlined),
-                label: const Text('حفظ روابط PDF وبنك الأسئلة فقط'),
+                label: const Text('حفظ بيانات الكورس والمحاضرات'),
                 onPressed: () async {
                   try {
-                    final decoded = jsonDecode(lecturesController.text);
-                    if (decoded is! List || decoded.any((item) => item is! Map)) {
-                      throw const FormatException('بيانات المحاضرات يجب أن تكون قائمة JSON صحيحة.');
-                    }
-                    final linksOnly = decoded.map((item) {
-                      final lecture = Map<String, dynamic>.from(item as Map);
-                      return <String, dynamic>{
-                        'title': (lecture['title'] ?? 'محاضرة').toString(),
-                        'videoGuid': (lecture['videoGuid'] ?? '').toString(),
-                        'pdfUrl': (lecture['pdfUrl'] ?? lecture['pdf'] ?? '').toString().trim(),
-                        'questionBankUrl': (lecture['questionBankUrl'] ?? lecture['questionBank'] ?? '').toString().trim(),
-                      };
-                    }).toList();
+                    final priceText = priceController.text.trim();
+                    final priceNum = int.tryParse(priceText.replaceAll(RegExp(r'[^0-9]'), ''));
+                    final normalizedLectures = buildNormalizedLectureRows();
+
                     await FirebaseFirestore.instance.collection(collection).doc(doc.id).update({
-                      'lectures': linksOnly,
+                      'title': titleController.text.trim(),
+                      'description': descriptionController.text.trim(),
+                      'imageUrl': imageController.text.trim(),
+                      'price': priceText,
+                      if (priceNum != null) 'priceNum': priceNum,
+                      'pdfUrl': pdfController.text.trim(),
+                      'lectures': normalizedLectures,
                       'updatedAt': FieldValue.serverTimestamp(),
                     });
                     await _invalidateCatalogCaches();
+
+                    final newGuids = normalizedLectures
+                        .map((lecture) => (lecture['videoGuid'] ?? '').toString())
+                        .where((guid) => guid.isNotEmpty)
+                        .toSet();
+                    if (newGuids.isNotEmpty) {
+                      try {
+                        await BunnyStreamService().linkVideosToCourse(
+                          courseId: doc.id,
+                          section: section,
+                          videoGuids: newGuids.toList(),
+                        ).timeout(const Duration(seconds: 12));
+                      } catch (error) {
+                        debugPrint('Bunny edited-course index sync deferred: $error');
+                      }
+                    }
+
+                    final removedGuids = originalVideoGuids.difference(newGuids);
+                    for (final guid in removedGuids.difference(deletedVideoGuids)) {
+                      try {
+                        await BunnyStreamService().deleteVideo(guid);
+                      } catch (error) {
+                        debugPrint('Removed lecture video cleanup failed ($guid): $error');
+                      }
+                    }
+
                     if (!dialogContext.mounted || !mounted) return;
+                    Navigator.pop(dialogContext);
                     ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('تم حفظ روابط PDF وبنك الأسئلة للمحاضرات.')),
+                      const SnackBar(content: Text('تم حفظ بيانات الكورس ومحاضراته وروابط PDF وبنك الأسئلة.')),
                     );
                   } catch (error) {
                     if (!dialogContext.mounted || !mounted) return;
                     ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('تعذر حفظ الروابط: $error')),
+                      SnackBar(content: Text('تعذر حفظ التعديلات: $error')),
                     );
                   }
                 },
               ),
-            ),
-          ])),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إلغاء')),
-          ElevatedButton(
-            onPressed: () async {
-              try {
-                final decoded = jsonDecode(lecturesController.text);
-                if (decoded is! List || decoded.any((item) => item is! Map)) {
-                  throw const FormatException('يجب أن تكون بيانات المحاضرات قائمة من العناصر.');
-                }
-                final priceText = priceController.text.trim();
-                final priceNum = int.tryParse(priceText.replaceAll(RegExp(r'[^0-9]'), ''));
-                final normalizedLectures = decoded.map((item) {
-                  final lecture = Map<String, dynamic>.from(item as Map);
-                  final videoGuid = (lecture['videoGuid'] ?? '').toString();
-                  return <String, dynamic>{
-                    'title': (lecture['title'] ?? 'محاضرة').toString(),
-                    'videoGuid': videoGuid,
-                    'pdfUrl': (lecture['pdfUrl'] ?? lecture['pdf'] ?? '').toString(),
-                    'questionBankUrl': (lecture['questionBankUrl'] ?? lecture['questionBank'] ?? '').toString(),
-                  };
-                }).toList();
-                await FirebaseFirestore.instance.collection(collection).doc(doc.id).update({
-                  'title': titleController.text.trim(),
-                  'description': descriptionController.text.trim(),
-                  'imageUrl': imageController.text.trim(),
-                  'price': priceText,
-                  if (priceNum != null) 'priceNum': priceNum,
-                  'pdfUrl': pdfController.text.trim(),
-                  'lectures': normalizedLectures,
-                  'updatedAt': FieldValue.serverTimestamp(),
-                });
-                await _invalidateCatalogCaches();
-                final editedVideoGuids = normalizedLectures
-                    .map((lecture) => (lecture['videoGuid'] ?? '').toString())
-                    .where((guid) => guid.isNotEmpty).toList();
-                if (editedVideoGuids.isNotEmpty) {
-                  try {
-                    await BunnyStreamService().linkVideosToCourse(
-                      courseId: doc.id,
-                      section: collection == 'training_courses' ? 'training' : 'university',
-                      videoGuids: editedVideoGuids,
-                    ).timeout(const Duration(seconds: 8));
-                  } catch (error) {
-                    debugPrint('Bunny edited-course index sync deferred: $error');
-                  }
-                }
-                if (!dialogContext.mounted || !mounted) return;
-                Navigator.pop(dialogContext);
-                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حفظ تعديلات الكورس بنجاح.')));
-              } catch (e) {
-                if (!dialogContext.mounted || !mounted) return;
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حفظ التعديلات: $e')));
-              }
-            },
-            child: const Text('حفظ التعديلات'),
+            ],
           ),
-        ],
-      ),
-    );
-    titleController.dispose();
-    descriptionController.dispose();
-    imageController.dispose();
-    priceController.dispose();
-    pdfController.dispose();
-    lecturesController.dispose();
+        ),
+      );
+    } finally {
+      titleController.dispose();
+      descriptionController.dispose();
+      imageController.dispose();
+      priceController.dispose();
+      pdfController.dispose();
+      for (final editor in lectureEditors) {
+        for (final controller in editor.values) {
+          controller.dispose();
+        }
+      }
+    }
   }
 
   Future<void> _deleteManagedCourse(String collection, String codesCollection, DocumentSnapshot<Map<String, dynamic>> doc) async {
@@ -9088,7 +10184,22 @@ final _courseTitleController = TextEditingController();
     if (confirmed != true) return;
     try {
       final firestore = FirebaseFirestore.instance;
-      final codeDocs = await firestore.collection(codesCollection).where('courseId', isEqualTo: doc.id).get();
+      final courseData = doc.data() ?? <String, dynamic>{};
+      final videoGuids = (courseData['lectures'] as List? ?? const [])
+          .whereType<Map>()
+          .map((lecture) => (lecture['videoGuid'] ?? '').toString().trim())
+          .where((guid) => guid.isNotEmpty)
+          .toSet();
+      // Remove the media objects first. If Bunny rejects a deletion, keep the
+      // course record so the administrator can retry instead of orphaning media.
+      for (final guid in videoGuids) {
+        await BunnyStreamService().deleteVideo(guid);
+      }
+      final codeDocs = await firestore
+          .collection(codesCollection)
+          .where('courseId', isEqualTo: doc.id)
+          .get()
+          .timeout(const Duration(seconds: 15));
       for (var start = 0; start < codeDocs.docs.length; start += 400) {
         final batch = firestore.batch();
         for (final codeDoc in codeDocs.docs.skip(start).take(400)) {
@@ -9098,7 +10209,11 @@ final _courseTitleController = TextEditingController();
       }
       await firestore.collection(collection).doc(doc.id).delete();
       await _invalidateCatalogCaches();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف الكورس وأكواد التفعيل مع الإبقاء على سجل المبيعات.')));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('تم حذف الكورس وأكواد التفعيل وفيديوهات Bunny المرتبطة به.')),
+        );
+      }
     } catch (e) {
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حذف الكورس: $e')));
     }
@@ -9743,7 +10858,7 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 20),
               ElevatedButton(
                   onPressed: _saveCourse,
-                  child: Text('نشر المقرر وتوليد $_courseCodesCountController.text كود تفعيل')),
+                  child: Text('نشر المقرر وتوليد ${_courseCodesCountController.text} كود تفعيل')),
             ],
           ),
         );
@@ -10129,15 +11244,38 @@ decoration: const InputDecoration(
                       color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
                Text(
-                  'ضع رابط الإعلان المستضاف خارج Supabase؛ يبقى Supabase مخصصاً للصور فقط.',
+                  'يمكنك رفع فيديو MP4 من جهازك إلى تخزين Supabase أو استخدام رابط صورة/فيديو مستضاف خارجياً.',
                   style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12)),
               const SizedBox(height: 16),
               const SizedBox(height: 12),
               TextField(
                 controller: _adUrlController,
+                keyboardType: TextInputType.url,
+                onChanged: (value) {
+                  if (_adStoragePath.isEmpty) return;
+                  final uploadedUrl = Supabase.instance.client.storage
+                      .from('images').getPublicUrl(_adStoragePath);
+                  if (value.trim() != uploadedUrl) {
+                    setState(() => _adStoragePath = '');
+                  }
+                },
                 decoration: const InputDecoration(
-                    labelText: 'رابط الإعلان (صورة أو فيديو خارجي)', filled: true),
+                    labelText: 'رابط الإعلان (صورة أو فيديو خارجي / رابط الملف المرفوع)', filled: true),
               ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: _isUploadingAdVideo ? null : _pickAndUploadAdVideo,
+                icon: _isUploadingAdVideo
+                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
+                    : const Icon(Icons.video_library_outlined),
+                label: Text(_isUploadingAdVideo ? 'جارٍ رفع فيديو الإعلان...' : 'اختيار فيديو MP4 من الاستوديو ورفعه إلى Supabase'),
+              ),
+              if (_adStoragePath.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('ملف Supabase: $_adStoragePath', maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
+                ),
               const SizedBox(height: 12),
               SwitchListTile(
                 title:  Text('نوع الإعلان: فيديو (مباشر أو رابط)',
@@ -10257,42 +11395,41 @@ decoration: const InputDecoration(
                   style: TextStyle(
                       color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
               const SizedBox(height: 10),
-              FutureBuilder<QuerySnapshot>(
-                future: FirebaseFirestore.instance
-                    .collection('broadcast_notifications')
-                    .orderBy('timestamp', descending: true)
-                    .limit(20)
-                    .get(),
+              StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                stream: _broadcastNotificationStream,
                 builder: (context, snapshot) {
-                  if (!snapshot.hasData) {
-                    return  Center(
-                        child: CircularProgressIndicator(color: HyAcademyPalette.accent));
+                  if (snapshot.hasError) {
+                    return Text('تعذر تحميل سجل الإشعارات: ${snapshot.error}',
+                        style: TextStyle(color: HyAcademyPalette.error));
                   }
-                  final docs = snapshot.data!.docs;
+                  if (!snapshot.hasData) {
+                    return Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
+                  }
+                  final docs = snapshot.data!.docs
+                      .where((doc) => !_hiddenBroadcastNotificationIds.contains(doc.id))
+                      .toList();
                   if (docs.isEmpty) {
-                    return  Text('لا توجد إشعارات مرسلة بعد',
+                    return Text('لا توجد إشعارات مرسلة بعد',
                         style: TextStyle(color: HyAcademyPalette.textMuted));
                   }
                   return Column(
                     children: docs.map((doc) {
-                      var data = doc.data() as Map<String, dynamic>;
+                      final data = doc.data();
                       return Card(
                         color: HyAcademyPalette.surface,
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         child: ListTile(
-                          leading:
-                               Icon(Icons.notifications_active, color: HyAcademyPalette.accent),
-                          title: Text(data['title'] ?? '',
-                              style:  TextStyle(
-                                  color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
+                          leading: Icon(Icons.notifications_active, color: HyAcademyPalette.accent),
+                          title: Text((data['title'] ?? '').toString(),
+                              style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                           subtitle: Text(
-                              '${data['message'] ?? ''}\nالقسم: ${data['targetSection'] ?? 'الجميع'}',
-                              style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
+                            '${data['message'] ?? ''}\nالقسم: ${data['targetSection'] ?? 'الجميع'}',
+                            style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12),
+                          ),
                           trailing: IconButton(
-                            icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
-                            onPressed: () async {
-                              await doc.reference.delete();
-                            },
+                            tooltip: 'حذف الإشعار نهائياً',
+                            icon: Icon(Icons.delete_outline, color: HyAcademyPalette.error),
+                            onPressed: () => _deleteBroadcastNotification(doc),
                           ),
                         ),
                       );
@@ -10629,7 +11766,7 @@ decoration: const InputDecoration(
               const SizedBox(height: 20),
               ElevatedButton(
                   onPressed: _saveTrainingCourse,
-                  child: Text('نشر الدورة التدريبية وتوليد $_trainingCourseCodesCountController.text كود تفعيل')),
+                  child: Text('نشر الدورة التدريبية وتوليد ${_trainingCourseCodesCountController.text} كود تفعيل')),
             ],
           ),
         );

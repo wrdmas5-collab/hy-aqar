@@ -62,6 +62,35 @@ class MainActivity : FlutterActivity() {
                         }
                     }
 
+                    "pageSize" -> {
+                        val path = call.argument<String>("path")
+                        val pageIndex = call.argument<Int>("pageIndex") ?: -1
+                        if (path.isNullOrBlank() || pageIndex < 0) {
+                            result.error("PDF_ARGUMENTS", "Invalid PDF path or page index", null)
+                        } else {
+                            pdfExecutor.execute {
+                                try {
+                                    val pageSize = withPdfRenderer(path) { renderer ->
+                                        if (pageIndex >= renderer.pageCount) {
+                                            throw IndexOutOfBoundsException("PDF page index is out of range")
+                                        }
+                                        val page = renderer.openPage(pageIndex)
+                                        try {
+                                            mapOf("width" to page.width, "height" to page.height)
+                                        } finally {
+                                            page.close()
+                                        }
+                                    }
+                                    runOnUiThread { result.success(pageSize) }
+                                } catch (error: Exception) {
+                                    runOnUiThread {
+                                        result.error("PDF_PAGE_SIZE", error.message ?: "Unable to read PDF page size", null)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     "renderPage" -> {
                         val path = call.argument<String>("path")
                         val pageIndex = call.argument<Int>("pageIndex") ?: -1

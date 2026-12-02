@@ -12,11 +12,15 @@ class BunnyStreamService {
   BunnyStreamService({Dio? dio})
       : _dio = dio ?? Dio(BaseOptions(
           connectTimeout: const Duration(seconds: 30),
+          sendTimeout: const Duration(minutes: 10),
           receiveTimeout: const Duration(minutes: 5),
         ));
 
   final Dio _dio;
-  static const String _libraryId = '828001';
+  static const String _libraryId = String.fromEnvironment(
+    'BUNNY_STREAM_LIBRARY_ID',
+    defaultValue: '828001',
+  );
   static const String _cdnHost = 'vz-24a7540d-e3b.b-cdn.net';
   static const String _streamApiKey = String.fromEnvironment('BUNNY_STREAM_API_KEY');
   static const String _cdnTokenKey = String.fromEnvironment('BUNNY_CDN_TOKEN_AUTH_KEY');
@@ -41,7 +45,7 @@ class BunnyStreamService {
   }
 
   Map<String, String> _bunnyHeaders() {
-    if (_streamApiKey.isEmpty) {
+    if (_streamApiKey.trim().isEmpty) {
       throw StateError('مفتاح Bunny غير مضبوط. أضفه عند بناء التطبيق باسم BUNNY_STREAM_API_KEY');
     }
     return {'AccessKey': _streamApiKey, 'Accept': 'application/json'};
@@ -57,17 +61,43 @@ class BunnyStreamService {
   }) async {
     await _requireAdmin();
     _validateSection(section);
+    if (_libraryId.trim().isEmpty || !RegExp(r'^\d+$').hasMatch(_libraryId.trim())) {
+      throw StateError('معرّف مكتبة Bunny غير صالح. اضبط BUNNY_STREAM_LIBRARY_ID كرقم مكتبة Stream.');
+    }
     if (!await file.exists()) throw FileSystemException('ملف الفيديو غير موجود', file.path);
     final length = await file.length();
     if (length <= 0) throw StateError('ملف الفيديو فارغ');
 
-    final create = await _dio.post(
-      'https://video.bunnycdn.com/library/$_libraryId/videos',
-      data: {'title': title},
-      options: Options(headers: {..._bunnyHeaders(), 'Content-Type': 'application/json'}),
-    );
+    Response<dynamic> create;
+    try {
+      create = await _dio.post<dynamic>(
+        'https://video.bunnycdn.com/library/${_libraryId.trim()}/videos',
+        data: {'title': title},
+        options: Options(
+          headers: {..._bunnyHeaders(), 'Content-Type': 'application/json'},
+        ),
+      );
+    } on DioException catch (error) {
+      final status = error.response?.statusCode;
+      final body = _readServerError(error.response?.data);
+      if (status == 400) {
+        throw StateError(
+          'رفض Bunny إنشاء سجل الفيديو (400). تحقق من Library ID وصلاحية مفتاح Stream واسم المكتبة. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+        );
+      }
+      if (status == 401 || status == 403) {
+        throw StateError(
+          'رفض Bunny صلاحيات إنشاء الفيديو (HTTP $status). استخدم مفتاح Stream API من المكتبة نفسها وليس مفتاح القراءة فقط. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+        );
+      }
+      throw StateError(
+        'تعذر إنشاء سجل الفيديو في Bunny${status == null ? '' : ' (HTTP $status)'}. ${body.isEmpty ? error.message ?? '' : body}',
+      );
+    }
     final guid = (create.data is Map ? create.data['guid'] : null)?.toString() ?? '';
-    if (guid.isEmpty) throw const FormatException('لم يُرجع Bunny معرّف الفيديو');
+    if (guid.isEmpty) {
+      throw FormatException('لم يُرجع Bunny معرّف الفيديو. ${_readServerError(create.data)}');
+    }
 
     final assetRef = _db.collection('video_assets').doc(guid);
     await assetRef.set({
@@ -81,28 +111,59 @@ class BunnyStreamService {
     });
 
     try {
-      final expiry = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + 86400;
-      final signature = sha256.convert(utf8.encode('$_libraryId$_streamApiKey$expiry$guid')).toString();
+      // Keep upload authorization valid long enough for very slow student/admin
+      // connections; Bunny validates this expiry on every TUS request.
+      final expiry = (DateTime.now().millisecondsSinceEpoch ~/ 1000) +
+          const Duration(days: 7).inSeconds;
+      final signature = sha256
+          .convert(utf8.encode('${_libraryId.trim()}$_streamApiKey$expiry$guid'))
+          .toString();
+      // Bunny expects the same upload credentials on every TUS request, not
+      // only on the initial POST that creates the upload resource.
+      final tusAuthHeaders = <String, String>{
+        'AuthorizationSignature': signature,
+        'AuthorizationExpire': '$expiry',
+        'VideoId': guid,
+        'LibraryId': _libraryId.trim(),
+      };
       final mime = _mime(file.path);
-      final metadata = 'filetype ${base64Encode(utf8.encode(mime))},title ${base64Encode(utf8.encode(title))}';
-      final created = await _dio.post<dynamic>(
-        _tusEndpoint,
-        data: null,
-        options: Options(
-          responseType: ResponseType.plain,
-          headers: {
-            'Tus-Resumable': '1.0.0',
-            'Upload-Length': '$length',
-            'Upload-Metadata': metadata,
-            'AuthorizationSignature': signature,
-            'AuthorizationExpire': '$expiry',
-            'VideoId': guid,
-            'LibraryId': _libraryId,
-          },
-          followRedirects: false,
-          validateStatus: (status) => status == 201,
-        ),
-      );
+      final metadata =
+          'filetype ${base64Encode(utf8.encode(mime))},title ${base64Encode(utf8.encode(title))}';
+      Response<dynamic> created;
+      try {
+        created = await _dio.post<dynamic>(
+          _tusEndpoint,
+          data: null,
+          options: Options(
+            responseType: ResponseType.plain,
+            headers: {
+              ...tusAuthHeaders,
+              'Tus-Resumable': '1.0.0',
+              'Upload-Length': '$length',
+              'Upload-Metadata': metadata,
+              'Content-Length': '0',
+            },
+            followRedirects: false,
+            validateStatus: (status) => status == 201,
+          ),
+        );
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        final body = _readServerError(error.response?.data);
+        if (status == 400) {
+          throw StateError(
+            'رفض Bunny طلب بدء الرفع (400). تحقق من Library ID (${_libraryId.trim()}) ووقت الجهاز وصلاحية AuthorizationExpire. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+          );
+        }
+        if (status == 401) {
+          throw StateError(
+            'رفض Bunny المصادقة (401). تحقق من أن BUNNY_STREAM_API_KEY هو مفتاح Stream الخاص بالمكتبة نفسها. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+          );
+        }
+        throw StateError(
+          'تعذر بدء جلسة رفع Bunny${status == null ? '' : ' (HTTP $status)'}. ${body.isEmpty ? error.message ?? '' : body}',
+        );
+      }
       final location = created.headers.value('location');
       if (location == null || location.isEmpty) throw StateError('لم يُرجع Bunny رابط جلسة الرفع');
       final uploadUri = Uri.parse(_tusEndpoint).resolve(location);
@@ -118,23 +179,43 @@ class BunnyStreamService {
         final end = (offset + _chunkBytes).clamp(0, length).toInt();
         final chunkLength = end - offset;
         final chunk = await file.openRead(offset, end).fold<List<int>>(<int>[], (all, part) => all..addAll(part));
-        final response = await _dio.patch<dynamic>(
-          uploadUri.toString(),
-          data: chunk,
-          options: Options(
-            responseType: ResponseType.plain,
-            contentType: 'application/offset+octet-stream',
-            headers: {
-              'Tus-Resumable': '1.0.0',
-              'Upload-Offset': '$offset',
-              'Content-Length': '$chunkLength',
-            },
-            followRedirects: false,
-            validateStatus: (status) => status == 204,
-          ),
-          cancelToken: cancelToken,
-          onSendProgress: (sent, total) => onProgress?.call(offset + sent, length),
-        );
+        Response<dynamic> response;
+        try {
+          response = await _dio.patch<dynamic>(
+            uploadUri.toString(),
+            data: chunk,
+            options: Options(
+              responseType: ResponseType.plain,
+              contentType: 'application/offset+octet-stream',
+              headers: {
+                ...tusAuthHeaders,
+                'Tus-Resumable': '1.0.0',
+                'Upload-Offset': '$offset',
+                'Content-Length': '$chunkLength',
+              },
+              followRedirects: false,
+              validateStatus: (status) => status == 204,
+            ),
+            cancelToken: cancelToken,
+            onSendProgress: (sent, total) => onProgress?.call(offset + sent, length),
+          );
+        } on DioException catch (error) {
+          final status = error.response?.statusCode;
+          final body = _readServerError(error.response?.data);
+          if (status == 400) {
+            throw StateError(
+              'رفض Bunny جزء رفع الفيديو (400) عند الموضع $offset من $length بايت. تحقق من Library ID ووقت الجهاز وتوقيع TUS وUpload-Offset. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+            );
+          }
+          if (status == 401 || status == 403) {
+            throw StateError(
+              'رفض Bunny مصادقة جزء الرفع (HTTP $status). تحقق من مفتاح Stream API وتوقيع TUS. رد الخادم: ${body.isEmpty ? 'بدون تفاصيل' : body}',
+            );
+          }
+          throw StateError(
+            'تعذر إرسال جزء الفيديو إلى Bunny${status == null ? '' : ' (HTTP $status)'}. ${body.isEmpty ? error.message ?? '' : body}',
+          );
+        }
         final next = int.tryParse(response.headers.value('upload-offset') ?? '');
         offset = next ?? end;
         if (offset < end || offset > length) throw StateError('أعاد Bunny موضع رفع غير صالح');
@@ -142,7 +223,7 @@ class BunnyStreamService {
       }
 
       final check = await _dio.get(
-        'https://video.bunnycdn.com/library/$_libraryId/videos/$guid',
+        'https://video.bunnycdn.com/library/${_libraryId.trim()}/videos/$guid',
         options: Options(headers: _bunnyHeaders()),
       );
       await assetRef.set({
@@ -305,6 +386,16 @@ class BunnyStreamService {
     if (activated == null) return true;
     final days = int.tryParse((value['durationDays'] ?? 120).toString()) ?? 120;
     return DateTime.now().isBefore(activated.add(Duration(days: days > 0 ? days : 120)));
+  }
+
+  String _readServerError(dynamic data) {
+    if (data == null) return '';
+    if (data is String) return data.trim();
+    if (data is Map) {
+      final message = data['message'] ?? data['error'] ?? data['title'] ?? data;
+      return message.toString();
+    }
+    return data.toString();
   }
 
   static String _mime(String path) {
