@@ -26,6 +26,266 @@ import 'package:image_picker/image_picker.dart';
 export 'utils/course_utils.dart';
 
 
+/// Central adaptive palette for the complete HY Academy application.
+/// The palette is switched together with MaterialApp so legacy screens that
+/// still use explicit colors also follow the selected appearance.
+class HyAcademyPalette {
+  static bool isDark = true;
+
+  static const Color night = Color(0xFF090E1A);
+  static const Color royalNavy = Color(0xFF0F172A);
+  static const Color royalNavyLight = Color(0xFF1B2A4A);
+  static const Color deepNavy = Color(0xFF131D33);
+  static const Color raisedNavy = Color(0xFF16223B);
+  static const Color mutedGold = Color(0xFFC5A059);
+  static const Color gold = Color(0xFFD4AF37);
+  static const Color ivory = Color(0xFFFAF9F6);
+  static const Color charcoal = Color(0xFF1E293B);
+  static const Color brandGreen = Color(0xFF25D366);
+  static const Color brandPurple = Color(0xFF8A3AB9);
+  static const Color infoBlue = Color(0xFF3B82F6);
+  static const Color lightSurface = Color(0xFFFFFEFC);
+  static const Color lightCard = Color(0xFFF4F0E7);
+  static const Color lightSurfaceVariant = Color(0xFFECE6D8);
+  static const Color lightField = Color(0xFFFFFFFF);
+  static const Color darkSecondaryText = Color(0xFFD9DFEA);
+  static const Color lightSecondaryText = Color(0xFF475569);
+  static const Color darkMutedText = Color(0xFF9CA9BD);
+  static const Color lightMutedText = Color(0xFF64748B);
+  static const Color paleGold = Color(0xFFE7C967);
+  static const Color darkError = Color(0xFFFF7777);
+  static const Color lightError = Color(0xFFB42318);
+  static const Color darkSuccess = Color(0xFF55CB8A);
+  static const Color lightSuccess = Color(0xFF187548);
+  static const Color pureBlack = Color(0xFF000000);
+
+  static Color get background => isDark ? night : ivory;
+  static Color get appBar => royalNavy;
+  static Color get surface => isDark ? deepNavy : lightSurface;
+  static Color get card => isDark ? raisedNavy : lightCard;
+  static Color get surfaceVariant =>
+      isDark ? royalNavyLight : lightSurfaceVariant;
+  static Color get field => isDark ? raisedNavy : lightField;
+  static Color get textPrimary => isDark ? ivory : charcoal;
+  static Color get textSecondary =>
+      isDark ? darkSecondaryText : lightSecondaryText;
+  static Color get textMuted =>
+      isDark ? darkMutedText : lightMutedText;
+  static Color get border =>
+      mutedGold.withValues(alpha: isDark ? 0.42 : 0.62);
+  static Color get divider =>
+      mutedGold.withValues(alpha: isDark ? 0.22 : 0.38);
+  static Color get accent => gold;
+  static Color get accentLight => paleGold;
+  static Color get onAccent => royalNavy;
+  static Color get appBarText => ivory;
+  static Color get error => isDark ? darkError : lightError;
+  static Color get success => isDark ? darkSuccess : lightSuccess;
+  static Color get warning => mutedGold;
+  static Color get scrim => pureBlack.withValues(alpha: isDark ? 0.56 : 0.42);
+  static Color get softScrim => pureBlack.withValues(alpha: isDark ? 0.35 : 0.15);
+  static Color get shadow => pureBlack.withValues(alpha: isDark ? 0.30 : 0.10);
+  static const Color mediaBackdrop = pureBlack;
+  static Color get imageFallback => isDark ? deepNavy : royalNavyLight;
+  static Color get imageBadge => pureBlack.withValues(alpha: 0.62);
+}
+
+ThemeData _hyAcademyTheme(bool dark) {
+  final brightness = dark ? Brightness.dark : Brightness.light;
+  final base = dark
+      ? ThemeData.dark(useMaterial3: true)
+      : ThemeData.light(useMaterial3: true);
+  final page = dark ? HyAcademyPalette.night : HyAcademyPalette.ivory;
+  final surface = dark ? HyAcademyPalette.deepNavy : HyAcademyPalette.lightSurface;
+  final card = dark ? HyAcademyPalette.raisedNavy : HyAcademyPalette.lightCard;
+  final text = dark ? HyAcademyPalette.ivory : HyAcademyPalette.charcoal;
+  final secondaryText = dark
+      ? HyAcademyPalette.darkSecondaryText
+      : HyAcademyPalette.lightSecondaryText;
+  final scheme = ColorScheme.fromSeed(
+    seedColor: HyAcademyPalette.gold,
+    brightness: brightness,
+  ).copyWith(
+    primary: HyAcademyPalette.gold,
+    onPrimary: HyAcademyPalette.royalNavy,
+    secondary: HyAcademyPalette.mutedGold,
+    onSecondary: HyAcademyPalette.royalNavy,
+    surface: surface,
+    onSurface: text,
+    error: dark ? HyAcademyPalette.darkError : HyAcademyPalette.lightError,
+    onError: HyAcademyPalette.ivory,
+    outline: HyAcademyPalette.mutedGold.withValues(alpha: dark ? 0.48 : 0.7),
+    outlineVariant:
+        HyAcademyPalette.mutedGold.withValues(alpha: dark ? 0.24 : 0.42),
+  );
+
+  return base.copyWith(
+    brightness: brightness,
+    colorScheme: scheme,
+    primaryColor: HyAcademyPalette.gold,
+    scaffoldBackgroundColor: page,
+    canvasColor: surface,
+    cardColor: surface,
+    dividerColor: HyAcademyPalette.mutedGold.withValues(alpha: dark ? 0.22 : 0.38),
+    textTheme: base.textTheme.apply(bodyColor: text, displayColor: text),
+    primaryTextTheme:
+        base.primaryTextTheme.apply(bodyColor: HyAcademyPalette.ivory, displayColor: HyAcademyPalette.ivory),
+    appBarTheme: base.appBarTheme.copyWith(
+      backgroundColor: HyAcademyPalette.royalNavy,
+      foregroundColor: HyAcademyPalette.ivory,
+      elevation: 0,
+      centerTitle: true,
+      iconTheme:  IconThemeData(color: HyAcademyPalette.ivory),
+      titleTextStyle:  TextStyle(
+        color: HyAcademyPalette.ivory,
+        fontSize: 20,
+        fontWeight: FontWeight.w900,
+        letterSpacing: 0.5,
+      ),
+    ),
+    cardTheme: CardThemeData(
+      color: surface,
+      surfaceTintColor: Colors.transparent,
+      elevation: dark ? 2 : 1,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(16),
+        side: BorderSide(
+          color: HyAcademyPalette.mutedGold.withValues(alpha: dark ? 0.32 : 0.55),
+        ),
+      ),
+    ),
+    drawerTheme: DrawerThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+    ),
+    bottomNavigationBarTheme: BottomNavigationBarThemeData(
+      backgroundColor: HyAcademyPalette.royalNavy,
+      selectedItemColor: HyAcademyPalette.gold,
+      unselectedItemColor: HyAcademyPalette.ivory.withValues(alpha: 0.68),
+      selectedLabelStyle: const TextStyle(fontWeight: FontWeight.w800),
+      unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w500),
+      type: BottomNavigationBarType.fixed,
+    ),
+    navigationBarTheme: NavigationBarThemeData(
+      backgroundColor: HyAcademyPalette.royalNavy,
+      indicatorColor: HyAcademyPalette.gold.withValues(alpha: 0.2),
+      iconTheme: WidgetStateProperty.resolveWith((states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? HyAcademyPalette.gold
+                : HyAcademyPalette.ivory.withValues(alpha: 0.72),
+          )),
+      labelTextStyle: WidgetStateProperty.resolveWith((states) => TextStyle(
+            color: states.contains(WidgetState.selected)
+                ? HyAcademyPalette.gold
+                : HyAcademyPalette.ivory.withValues(alpha: 0.72),
+            fontWeight: FontWeight.w700,
+          )),
+    ),
+    elevatedButtonTheme: ElevatedButtonThemeData(
+      style: ElevatedButton.styleFrom(
+        backgroundColor: HyAcademyPalette.gold,
+        foregroundColor: HyAcademyPalette.royalNavy,
+        disabledBackgroundColor: HyAcademyPalette.mutedGold.withValues(alpha: 0.35),
+        disabledForegroundColor: HyAcademyPalette.royalNavy.withValues(alpha: 0.55),
+        textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 15),
+        elevation: 2,
+        shadowColor: HyAcademyPalette.gold.withValues(alpha: 0.22),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: dark ? HyAcademyPalette.ivory : HyAcademyPalette.charcoal,
+        side: BorderSide(color: HyAcademyPalette.mutedGold.withValues(alpha: 0.75)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(foregroundColor: HyAcademyPalette.gold),
+    ),
+    inputDecorationTheme: InputDecorationTheme(
+      filled: true,
+      fillColor: card,
+      labelStyle: TextStyle(color: secondaryText),
+      hintStyle: TextStyle(color: dark ? HyAcademyPalette.darkMutedText : HyAcademyPalette.lightMutedText),
+      prefixIconColor: HyAcademyPalette.gold,
+      suffixIconColor: HyAcademyPalette.gold,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      enabledBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: HyAcademyPalette.mutedGold.withValues(alpha: 0.38)),
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide:  BorderSide(color: HyAcademyPalette.gold, width: 1.6),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: HyAcademyPalette.error),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(14),
+        borderSide: BorderSide(color: HyAcademyPalette.error, width: 1.6),
+      ),
+    ),
+    dialogTheme: DialogThemeData(
+      backgroundColor: surface,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: TextStyle(color: text, fontSize: 19, fontWeight: FontWeight.w900),
+      contentTextStyle: TextStyle(color: secondaryText, fontSize: 14),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+    ),
+    listTileTheme: ListTileThemeData(
+      textColor: text,
+      iconColor: HyAcademyPalette.gold,
+    ),
+    dividerTheme: DividerThemeData(
+      color: HyAcademyPalette.mutedGold.withValues(alpha: dark ? 0.22 : 0.38),
+      thickness: 0.7,
+    ),
+    checkboxTheme: CheckboxThemeData(
+      fillColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? HyAcademyPalette.gold : Colors.transparent),
+      checkColor: WidgetStateProperty.all(HyAcademyPalette.royalNavy),
+      side: BorderSide(color: HyAcademyPalette.mutedGold.withValues(alpha: 0.75)),
+    ),
+    radioTheme: RadioThemeData(
+      fillColor: WidgetStateProperty.all(HyAcademyPalette.gold),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected) ? HyAcademyPalette.gold : secondaryText),
+      trackColor: WidgetStateProperty.resolveWith((states) =>
+          states.contains(WidgetState.selected)
+              ? HyAcademyPalette.gold.withValues(alpha: 0.35)
+              : (dark ? HyAcademyPalette.darkMutedText : HyAcademyPalette.lightMutedText).withValues(alpha: 0.25)),
+    ),
+    tabBarTheme: TabBarThemeData(
+      labelColor: HyAcademyPalette.gold,
+      unselectedLabelColor: secondaryText,
+      indicatorColor: HyAcademyPalette.gold,
+      labelStyle: const TextStyle(fontWeight: FontWeight.w800),
+    ),
+    snackBarTheme: SnackBarThemeData(
+      backgroundColor: dark ? HyAcademyPalette.raisedNavy : HyAcademyPalette.royalNavy,
+      contentTextStyle:  TextStyle(color: HyAcademyPalette.ivory),
+      behavior: SnackBarBehavior.floating,
+    ),
+    progressIndicatorTheme:  ProgressIndicatorThemeData(
+      color: HyAcademyPalette.gold,
+      linearTrackColor: HyAcademyPalette.mutedGold.withValues(alpha: 0.20),
+    ),
+    textSelectionTheme: TextSelectionThemeData(
+      cursorColor: HyAcademyPalette.gold,
+      selectionColor: HyAcademyPalette.gold.withValues(alpha: 0.28),
+      selectionHandleColor: HyAcademyPalette.mutedGold,
+    ),
+    iconTheme: IconThemeData(color: dark ? HyAcademyPalette.ivory : HyAcademyPalette.charcoal),
+  );
+}
+
+
+
 String? pendingResetOobCode;
 bool bannerAutoPlay = true;
 
@@ -117,7 +377,7 @@ Future<void> _downloadLectureDocument(
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('تعذر تنزيل الملف: $error'),
-        backgroundColor: Colors.redAccent,
+        backgroundColor: HyAcademyPalette.error,
         duration: const Duration(seconds: 6),
       ),
     );
@@ -192,22 +452,22 @@ void _showResetPasswordDialog(BuildContext context, String oobCode) {
   showDialog(
     context: context,
     builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF14141C),
-      title: const Text('إعادة تعيين كلمة المرور', style: TextStyle(color: Colors.white)),
+      backgroundColor: HyAcademyPalette.surface,
+      title:  Text('إعادة تعيين كلمة المرور', style: TextStyle(color: HyAcademyPalette.textPrimary)),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          const Text('أدخل كلمة السر الجديدة', style: TextStyle(color: Colors.white70)),
+           Text('أدخل كلمة السر الجديدة', style: TextStyle(color: HyAcademyPalette.textSecondary)),
           const SizedBox(height: 10),
           TextField(
             controller: newPassCtrl,
             obscureText: true,
-            style: const TextStyle(color: Colors.white),
-            decoration: const InputDecoration(
+            style:  TextStyle(color: HyAcademyPalette.textPrimary),
+            decoration:  InputDecoration(
               labelText: 'كلمة السر الجديدة',
-              labelStyle: TextStyle(color: Colors.white70),
-              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE52521))),
-              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: Colors.redAccent)),
+              labelStyle: TextStyle(color: HyAcademyPalette.textSecondary),
+              enabledBorder: UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.accent)),
+              focusedBorder: UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.error)),
             ),
           ),
         ],
@@ -215,10 +475,10 @@ void _showResetPasswordDialog(BuildContext context, String oobCode) {
       actions: [
         TextButton(
           onPressed: () => Navigator.pop(ctx),
-          child: const Text('إلغاء', style: TextStyle(color: Colors.grey)),
+          child:  Text('إلغاء', style: TextStyle(color: HyAcademyPalette.textMuted)),
         ),
         ElevatedButton(
-          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
           onPressed: () async {
             try {
               if (newPassCtrl.text.trim().length < 6) {
@@ -243,7 +503,7 @@ void _showResetPasswordDialog(BuildContext context, String oobCode) {
               );
             }
           },
-          child: const Text('تأكيد', style: TextStyle(color: Colors.white)),
+          child:  Text('تأكيد', style: TextStyle(color: HyAcademyPalette.onAccent)),
         ),
 ],
       ),
@@ -277,20 +537,20 @@ void main() {
       return Directionality(
         textDirection: TextDirection.rtl,
         child: Material(
-          color: const Color(0xFF101116),
+          color: HyAcademyPalette.background,
           child: Center(
             child: Padding(
               padding: const EdgeInsets.all(24),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Icon(Icons.error_outline_rounded,
-                      color: Color(0xFFFF6B6B), size: 42),
+                   Icon(Icons.error_outline_rounded,
+                      color: HyAcademyPalette.error, size: 42),
                   const SizedBox(height: 12),
-                  const Text(
+                   Text(
                     'حدث خطأ أثناء عرض هذه الشاشة',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: HyAcademyPalette.textPrimary,
                       fontSize: 16,
                       fontWeight: FontWeight.w700,
                     ),
@@ -299,7 +559,7 @@ void main() {
                   const SizedBox(height: 8),
                   Text(
                     message.length > 180 ? '${message.substring(0, 180)}…' : message,
-                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                    style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11),
                     textAlign: TextAlign.center,
                   ),
                 ],
@@ -620,7 +880,7 @@ class _HyAcademyBootstrapState extends State<HyAcademyBootstrap> {
             title: message.notification?.title ?? 'إشعار جديد',
             message: message.notification?.body ?? '',
             icon: Icons.notifications_active_rounded,
-            iconColor: const Color(0xFFE52521),
+            iconColor: HyAcademyPalette.accent,
           );
         }
       });
@@ -638,7 +898,9 @@ class _HyAcademyBootstrapState extends State<HyAcademyBootstrap> {
     return MaterialApp(
       title: 'hy Academy',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData.dark(useMaterial3: true),
+      theme: _hyAcademyTheme(true),
+      darkTheme: _hyAcademyTheme(true),
+      themeMode: ThemeMode.dark,
       home: _StartupRecoveryScreen(
         isLoading: _isInitializing,
         error: _startupError,
@@ -666,7 +928,7 @@ class _StartupRecoveryScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final hasError = error != null;
     return Scaffold(
-      backgroundColor: const Color(0xFF0F1016),
+      backgroundColor: HyAcademyPalette.background,
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -681,25 +943,25 @@ class _StartupRecoveryScreen extends StatelessWidget {
                     height: 72,
                     decoration: BoxDecoration(
                       borderRadius: BorderRadius.circular(24),
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFE52521), Color(0xFFFF6D65)],
+                      gradient:  LinearGradient(
+                        colors: [HyAcademyPalette.accent, HyAcademyPalette.accentLight],
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Color(0x44E52521),
+                          color: HyAcademyPalette.accent.withValues(alpha: 0.27),
                           blurRadius: 24,
                           offset: Offset(0, 8),
                         ),
                       ],
                     ),
-                    child: const Icon(Icons.school_rounded,
-                        color: Colors.white, size: 34),
+                    child:  Icon(Icons.school_rounded,
+                        color: HyAcademyPalette.textPrimary, size: 34),
                   ),
                   const SizedBox(height: 20),
-                  const Text(
+                   Text(
                     'hy Academy',
                     style: TextStyle(
-                      color: Colors.white,
+                      color: HyAcademyPalette.textPrimary,
                       fontSize: 24,
                       fontWeight: FontWeight.w900,
                       letterSpacing: 1.2,
@@ -711,22 +973,22 @@ class _StartupRecoveryScreen extends StatelessWidget {
                         ? 'تعذّر تجهيز بعض خدمات التطبيق.'
                         : 'جارٍ تجهيز التطبيق بأمان...',
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Colors.white70, fontSize: 14),
+                    style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 14),
                   ),
                   const SizedBox(height: 22),
                   if (isLoading)
-                    const SizedBox(
+                     SizedBox(
                       width: 28,
                       height: 28,
                       child: CircularProgressIndicator(
                         strokeWidth: 2.5,
-                        color: Color(0xFFE52521),
+                        color: HyAcademyPalette.accent,
                       ),
                     ),
                   if (hasError) ...[
                     Text(
                       'رمز المحاولة: APP-START-$attempt',
-                      style: const TextStyle(color: Colors.white38, fontSize: 11),
+                      style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
                     ),
                     const SizedBox(height: 14),
                     SizedBox(
@@ -734,8 +996,8 @@ class _StartupRecoveryScreen extends StatelessWidget {
                       child: ElevatedButton.icon(
                         onPressed: isLoading ? null : onRetry,
                         style: ElevatedButton.styleFrom(
-                          backgroundColor: const Color(0xFFE52521),
-                          foregroundColor: Colors.white,
+                          backgroundColor: HyAcademyPalette.accent,
+                          foregroundColor: HyAcademyPalette.onAccent,
                           padding: const EdgeInsets.symmetric(vertical: 14),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(14),
@@ -754,8 +1016,8 @@ class _StartupRecoveryScreen extends StatelessWidget {
                             ? '${error.toString().substring(0, 160)}…'
                             : error.toString(),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(
-                          color: Colors.white38,
+                        style:  TextStyle(
+                          color: HyAcademyPalette.textMuted,
                           fontSize: 10,
                         ),
                       ),
@@ -799,10 +1061,16 @@ class HyAcademyApp extends StatefulWidget {
 
 class HyAcademyAppState extends State<HyAcademyApp> {
   bool isDarkMode = true;
+  bool _themeTouchedByUser = false;
+  static const String _themePreferenceKey = 'hy_academy_dark_mode';
 
   @override
   void initState() {
     super.initState();
+    // Start in dark mode immediately. A saved light-mode selection is restored
+    // asynchronously without ever defaulting to the operating-system theme.
+    HyAcademyPalette.isDark = true;
+    _restoreThemePreference();
     if (widget.pendingResetOobCode != null) {
       WidgetsBinding.instance.addPostFrameCallback(
         (_) => _showResetPasswordDialog(context, widget.pendingResetOobCode!),
@@ -810,10 +1078,36 @@ class HyAcademyAppState extends State<HyAcademyApp> {
     }
   }
 
+  Future<void> _restoreThemePreference() async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      final savedDarkMode = preferences.getBool(_themePreferenceKey) ?? true;
+      if (!mounted || _themeTouchedByUser) return;
+      HyAcademyPalette.isDark = savedDarkMode;
+      if (isDarkMode != savedDarkMode) {
+        setState(() => isDarkMode = savedDarkMode);
+      }
+    } catch (error) {
+      debugPrint('THEME-PREFERENCE-RESTORE-WARN: $error');
+      // Dark mode remains the required first-run fallback.
+    }
+  }
+
+  Future<void> _saveThemePreference(bool darkMode) async {
+    try {
+      final preferences = await SharedPreferences.getInstance();
+      await preferences.setBool(_themePreferenceKey, darkMode);
+    } catch (error) {
+      debugPrint('THEME-PREFERENCE-SAVE-WARN: $error');
+    }
+  }
+
   void toggleTheme() {
-    setState(() {
-      isDarkMode = !isDarkMode;
-    });
+    _themeTouchedByUser = true;
+    final nextDarkMode = !isDarkMode;
+    HyAcademyPalette.isDark = nextDarkMode;
+    setState(() => isDarkMode = nextDarkMode);
+    unawaited(_saveThemePreference(nextDarkMode));
   }
 
   @override
@@ -821,46 +1115,9 @@ class HyAcademyAppState extends State<HyAcademyApp> {
     return MaterialApp(
       title: 'hy Academy',
       debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        brightness: isDarkMode ? Brightness.dark : Brightness.light,
-        scaffoldBackgroundColor: isDarkMode ? const Color(0xFF0F0F12) : const Color(0xFFF9F9FB),
-        primaryColor: const Color(0xFFE52521),
-        fontFamily: 'Roboto',
-        colorScheme: isDarkMode
-            ? const ColorScheme.dark(
-                primary: Color(0xFFE52521),
-                secondary: Color(0xFFFF4D4D),
-                surface: Color(0xFF181820),
-              )
-            : const ColorScheme.light(
-                primary: Color(0xFFD32F2F),
-                secondary: Color(0xFFFF5252),
-                surface: Color(0xFFFFFFFF),
-              ),
-        appBarTheme: AppBarTheme(
-          backgroundColor: isDarkMode ? const Color(0xFF14141C) : const Color(0xFFFFFFFF),
-          elevation: 0,
-          centerTitle: true,
-          titleTextStyle: const TextStyle(
-            color: Color(0xFFE52521),
-            fontSize: 22,
-            fontWeight: FontWeight.w900,
-            letterSpacing: 2.0,
-          ),
-        ),
-        elevatedButtonTheme: ElevatedButtonThemeData(
-          style: ElevatedButton.styleFrom(
-            backgroundColor: const Color(0xFFE52521),
-            foregroundColor: Colors.white,
-            textStyle: const TextStyle(fontWeight: FontWeight.w900, fontSize: 16),
-            elevation: 8,
-            shadowColor: const Color(0x55E52521),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-          ),
-        ),
-      ),
+      theme: _hyAcademyTheme(false),
+      darkTheme: _hyAcademyTheme(true),
+      themeMode: isDarkMode ? ThemeMode.dark : ThemeMode.light,
       home: SplashScreen(
         isLoggedIn: widget.isLoggedIn,
         initialName: widget.initialName,
@@ -872,7 +1129,6 @@ class HyAcademyAppState extends State<HyAcademyApp> {
     );
   }
 }
-
 class FloatingSticker3D extends StatefulWidget {
   final String imageUrl;
   final IconData fallbackIcon;
@@ -945,7 +1201,7 @@ class _FloatingSticker3DState extends State<FloatingSticker3D>
                   borderRadius: BorderRadius.circular(18),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.35),
+                      color: HyAcademyPalette.shadow,
                       blurRadius: 15,
                       offset: const Offset(0, 8),
                     ),
@@ -959,10 +1215,10 @@ class _FloatingSticker3DState extends State<FloatingSticker3D>
                     memCacheWidth: 150,
                     memCacheHeight: 150,
                     placeholder: (context, url) => Center(
-                      child: Icon(widget.fallbackIcon, color: const Color(0xFFE52521), size: 26),
+                      child: Icon(widget.fallbackIcon, color: HyAcademyPalette.accent, size: 26),
                     ),
                     errorWidget: (context, url, error) => Center(
-                      child: Icon(widget.fallbackIcon, color: const Color(0xFFE52521), size: 26),
+                      child: Icon(widget.fallbackIcon, color: HyAcademyPalette.accent, size: 26),
                     ),
                   ),
                 ),
@@ -1109,9 +1365,9 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               padding: const EdgeInsets.all(4),
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                border: Border.all(color: const Color(0xFFE52521), width: 2),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x33E52521), blurRadius: 25, spreadRadius: 6),
+                border: Border.all(color: HyAcademyPalette.accent, width: 2),
+                boxShadow:  [
+                  BoxShadow(color: HyAcademyPalette.accent.withValues(alpha: 0.20), blurRadius: 25, spreadRadius: 6),
                 ],
               ),
               child: ClipOval(
@@ -1121,21 +1377,21 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
                   height: 55,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) =>
-                      const Icon(Icons.school_rounded, size: 55, color: Color(0xFFE52521)),
+                       Icon(Icons.school_rounded, size: 55, color: HyAcademyPalette.accent),
                 ),
               ),
             ),
             const SizedBox(height: 24),
             ShaderMask(
-              shaderCallback: (bounds) => const LinearGradient(
-                colors: [Color(0xFFE52521), Color(0xFFFF7674)],
+              shaderCallback: (bounds) =>  LinearGradient(
+                colors: [HyAcademyPalette.accent, HyAcademyPalette.accentLight],
                 begin: Alignment.topLeft,
                 end: Alignment.bottomRight,
               ).createShader(bounds),
-              child: const Text(
+              child:  Text(
                 'hy Academy',
                 style: TextStyle(
-                  color: Colors.white,
+                  color: HyAcademyPalette.textPrimary,
                   fontSize: 26,
                   fontWeight: FontWeight.w900,
                   letterSpacing: 2.5,
@@ -1144,7 +1400,7 @@ class _SplashScreenState extends State<SplashScreen> with SingleTickerProviderSt
               ),
             ),
             const SizedBox(height: 8),
-            const CircularProgressIndicator(color: Color(0xFFE52521)),
+             CircularProgressIndicator(color: HyAcademyPalette.accent),
           ],
         ),
       ),
@@ -1774,15 +2030,15 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                   center: const Alignment(0, -0.55),
                   radius: 1.5,
                   colors: isDark
-                      ? const [
-                          Color(0xFF23161D),
-                          Color(0xFF121218),
-                          Color(0xFF0C0C0F)
+                      ?  [
+                          HyAcademyPalette.surfaceVariant,
+                          HyAcademyPalette.background,
+                          HyAcademyPalette.background
                         ]
-                      : const [
-                          Color(0xFFFFFFFF),
-                          Color(0xFFF3F3F8),
-                          Color(0xFFE7E7F0)
+                      :  [
+                          HyAcademyPalette.field,
+                          HyAcademyPalette.background,
+                          HyAcademyPalette.surfaceVariant
                         ],
                 ),
               ),
@@ -1794,11 +2050,11 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
               child: IconButton(
                 icon: Icon(
                   isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                  color: const Color(0xFFE52521),
+                  color: HyAcademyPalette.accent,
                   size: 28,
                 ),
                 onPressed: () => HyAcademyApp.of(context).toggleTheme(),
-                tooltip: 'تبديل المظهر',
+                tooltip: isDark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن',
               ),
             ),
             Center(
@@ -1836,16 +2092,16 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                             padding: const EdgeInsets.all(28),
                             decoration: BoxDecoration(
                               color: isDark
-                                  ? const Color(0xFF14141C).withValues(alpha: 0.94)
-                                  : Colors.white.withValues(alpha: 0.94),
+                                  ? HyAcademyPalette.surface.withValues(alpha: 0.94)
+                                  : HyAcademyPalette.textPrimary.withValues(alpha: 0.94),
                               borderRadius: BorderRadius.circular(32),
                               border: Border.all(
-                                color: const Color(0xFFE52521).withValues(alpha: 0.75),
+                                color: HyAcademyPalette.accent.withValues(alpha: 0.75),
                                 width: 2,
                               ),
-                              boxShadow: const [
+                              boxShadow:  [
                                 BoxShadow(
-                                  color: Color(0x38E52521),
+                                  color: HyAcademyPalette.accent.withValues(alpha: 0.22),
                                   blurRadius: 45,
                                   offset: Offset(0, 18),
                                 ),
@@ -1860,11 +2116,11 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                          color: const Color(0xFFE52521),
+                                          color: HyAcademyPalette.accent,
                                           width: 2.2),
-                                      boxShadow: const [
+                                      boxShadow:  [
                                         BoxShadow(
-                                          color: Color(0x44E52521),
+                                          color: HyAcademyPalette.accent.withValues(alpha: 0.27),
                                           blurRadius: 24,
                                           spreadRadius: 4,
                                         ),
@@ -1877,10 +2133,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                         height: 60,
                                         fit: BoxFit.cover,
                                         errorBuilder: (_, __, ___) =>
-                                            const Icon(
+                                             Icon(
                                           Icons.school_rounded,
                                           size: 56,
-                                          color: Color(0xFFE52521),
+                                          color: HyAcademyPalette.accent,
                                         ),
                                       ),
                                     ),
@@ -1889,17 +2145,17 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                 const SizedBox(height: 16),
                                 ShaderMask(
                                   shaderCallback: (bounds) =>
-                                      const LinearGradient(
+                                       LinearGradient(
                                     colors: [
-                                      Color(0xFFE52521),
-                                      Color(0xFFFF7A78)
+                                      HyAcademyPalette.accent,
+                                      HyAcademyPalette.accentLight
                                     ],
                                   ).createShader(bounds),
-                                  child: const Text(
+                                  child:  Text(
                                     'hy Academy',
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
-                                      color: Colors.white,
+                                      color: HyAcademyPalette.textPrimary,
                                       fontSize: 26,
                                       fontWeight: FontWeight.w900,
                                       letterSpacing: 1.5,
@@ -1923,8 +2179,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       color: isDark
-                                          ? Colors.white70
-                                          : Colors.black54,
+                                          ? HyAcademyPalette.textSecondary
+                                          : HyAcademyPalette.textSecondary,
                                       fontSize: 13,
                                       fontWeight: FontWeight.w600,
                                     ),
@@ -1936,8 +2192,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                   padding: const EdgeInsets.all(4),
                                   decoration: BoxDecoration(
                                     color: isDark
-                                        ? const Color(0xFF1D1D27)
-                                        : const Color(0xFFECECF4),
+                                        ? HyAcademyPalette.card
+                                        : HyAcademyPalette.surfaceVariant,
                                     borderRadius: BorderRadius.circular(16),
                                   ),
                                   child: Row(
@@ -1952,7 +2208,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                                 vertical: 11),
                                             decoration: BoxDecoration(
                                               color: !_isSignUp
-                                                  ? const Color(0xFFE52521)
+                                                  ? HyAcademyPalette.accent
                                                   : Colors.transparent,
                                               borderRadius:
                                                   BorderRadius.circular(13),
@@ -1962,10 +2218,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
                                                 color: !_isSignUp
-                                                    ? Colors.white
+                                                    ? HyAcademyPalette.onAccent
                                                     : (isDark
-                                                        ? Colors.white70
-                                                        : Colors.black87),
+                                                        ? HyAcademyPalette.textSecondary
+                                                        : HyAcademyPalette.textPrimary),
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 14,
                                               ),
@@ -1983,7 +2239,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                                 vertical: 11),
                                             decoration: BoxDecoration(
                                               color: _isSignUp
-                                                  ? const Color(0xFFE52521)
+                                                  ? HyAcademyPalette.accent
                                                   : Colors.transparent,
                                               borderRadius:
                                                   BorderRadius.circular(13),
@@ -1993,10 +2249,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                               textAlign: TextAlign.center,
                                               style: TextStyle(
                                                 color: _isSignUp
-                                                    ? Colors.white
+                                                    ? HyAcademyPalette.onAccent
                                                     : (isDark
-                                                        ? Colors.white70
-                                                        : Colors.black87),
+                                                        ? HyAcademyPalette.textSecondary
+                                                        : HyAcademyPalette.textPrimary),
                                                 fontWeight: FontWeight.bold,
                                                 fontSize: 14,
                                               ),
@@ -2039,7 +2295,7 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                       _obscurePassword
                                           ? Icons.visibility_off_rounded
                                           : Icons.visibility_rounded,
-                                      color: Colors.grey,
+                                      color: HyAcademyPalette.textMuted,
                                     ),
                                     onPressed: () => setState(() =>
                                         _obscurePassword = !_obscurePassword),
@@ -2070,17 +2326,17 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                     onPressed:
                                         _isSubmitting ? null : _handleAuthAction,
                                     style: ElevatedButton.styleFrom(
-                                      backgroundColor: const Color(0xFFE52521),
+                                      backgroundColor: HyAcademyPalette.accent,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(18),
                                       ),
                                     ),
                                     child: _isSubmitting
-                                        ? const SizedBox(
+                                        ?  SizedBox(
                                             width: 22,
                                             height: 22,
                                             child: CircularProgressIndicator(
-                                              color: Colors.white,
+                                              color: HyAcademyPalette.onAccent,
                                               strokeWidth: 2.5,
                                             ),
                                           )
@@ -2088,8 +2344,8 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                             _isSignUp
                                                 ? 'إنشاء الحساب'
                                                 : 'تسجيل الدخول',
-                                            style: const TextStyle(
-                                              color: Colors.white,
+                                            style:  TextStyle(
+                                              color: HyAcademyPalette.onAccent,
                                               fontSize: 17,
                                               fontWeight: FontWeight.w900,
                                             ),
@@ -2102,10 +2358,10 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
                                   height: 48,
                                   child: OutlinedButton.icon(
                                     style: OutlinedButton.styleFrom(
-                                      side: const BorderSide(
-                                          color: Color(0xFF25D366),
+                                      side:  BorderSide(
+                                          color: HyAcademyPalette.brandGreen,
                                           width: 1.5),
-                                      foregroundColor: const Color(0xFF25D366),
+                                      foregroundColor:  HyAcademyPalette.brandGreen,
                                       shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(16),
                                       ),
@@ -2152,24 +2408,24 @@ class _LoginScreenState extends State<LoginScreen> with TickerProviderStateMixin
       obscureText: obscureText,
       keyboardType: keyboardType,
       style: TextStyle(
-          color: isDark ? Colors.white : Colors.black87, fontSize: 15),
+          color: HyAcademyPalette.textPrimary, fontSize: 15),
       decoration: InputDecoration(
         labelText: label,
         labelStyle: TextStyle(
-            color: isDark ? Colors.white60 : Colors.black54, fontSize: 13),
-        prefixIcon: Icon(icon, color: const Color(0xFFE52521)),
+            color: HyAcademyPalette.textSecondary, fontSize: 13),
+        prefixIcon: Icon(icon, color: HyAcademyPalette.accent),
         suffixIcon: suffixIcon,
         filled: true,
-        fillColor: isDark ? const Color(0xFF1E1E28) : const Color(0xFFF0F0F5),
+        fillColor: isDark ? HyAcademyPalette.card : HyAcademyPalette.card,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
           borderSide: BorderSide(
-            color: isDark ? const Color(0xFF2E2E3E) : const Color(0xFFD4D4E0),
+            color: isDark ? HyAcademyPalette.surfaceVariant : HyAcademyPalette.border,
           ),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(16),
-          borderSide: const BorderSide(color: Color(0xFFE52521), width: 2),
+          borderSide:  BorderSide(color: HyAcademyPalette.accent, width: 2),
         ),
       ),
     );
@@ -2199,9 +2455,9 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
       await FirebaseAuth.instance.sendPasswordResetEmail(email: email);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
+         SnackBar(
           content: Text('تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني ✅'),
-          backgroundColor: Colors.green,
+          backgroundColor: HyAcademyPalette.success,
         ),
       );
       Navigator.pop(context);
@@ -2229,10 +2485,10 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
   Widget build(BuildContext context) {
     bool isDark = HyAcademyApp.of(context).isDarkMode;
     return Scaffold(
-      backgroundColor: isDark ? const Color(0xFF0F0F12) : const Color(0xFFF9F9FB),
+      backgroundColor: isDark ? HyAcademyPalette.background : HyAcademyPalette.background,
       appBar: AppBar(
         title: const Text('استعادة كلمة المرور'),
-        backgroundColor: Colors.transparent,
+        backgroundColor: HyAcademyPalette.royalNavy,
         elevation: 0,
       ),
       body: Center(
@@ -2241,17 +2497,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const Icon(Icons.email_outlined, size: 80, color: Color(0xFFE52521)),
+               Icon(Icons.email_outlined, size: 80, color: HyAcademyPalette.accent),
               const SizedBox(height: 20),
-              const Text(
+               Text(
                 'نسيت كلمة المرور؟',
-                style: TextStyle(color: Colors.white, fontSize: 24, fontWeight: FontWeight.w900),
+                style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 24, fontWeight: FontWeight.w900),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 10),
-              const Text(
+               Text(
                 'أدخل بريدك الإلكتروني لإرسال رابط إعادة تعيين كلمة المرور',
-                style: TextStyle(color: Colors.white70, fontSize: 14),
+                style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 14),
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 30),
@@ -2260,17 +2516,17 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 keyboardType: TextInputType.emailAddress,
                 decoration: InputDecoration(
                   labelText: 'البريد الإلكتروني',
-                  labelStyle: const TextStyle(color: Colors.white70),
-                  prefixIcon: const Icon(Icons.email_rounded, color: Color(0xFFE52521)),
+                  labelStyle:  TextStyle(color: HyAcademyPalette.textSecondary),
+                  prefixIcon:  Icon(Icons.email_rounded, color: HyAcademyPalette.accent),
                   filled: true,
-                  fillColor: isDark ? const Color(0xFF1E1E28) : const Color(0xFFF0F0F5),
+                  fillColor: isDark ? HyAcademyPalette.card : HyAcademyPalette.card,
                   enabledBorder: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(16),
                     borderSide: BorderSide(
-                        color: isDark ? const Color(0xFF2E2E3E) : const Color(0xFFD4D4E0)),
+                        color: isDark ? HyAcademyPalette.surfaceVariant : HyAcademyPalette.border),
                   ),
-                  focusedBorder: const OutlineInputBorder(
-                    borderSide: BorderSide(color: Color(0xFFE52521), width: 2),
+                  focusedBorder:  OutlineInputBorder(
+                    borderSide: BorderSide(color: HyAcademyPalette.accent, width: 2),
                   ),
                 ),
               ),
@@ -2281,29 +2537,29 @@ class _ForgotPasswordScreenState extends State<ForgotPasswordScreen> {
                 child: ElevatedButton(
                   onPressed: _isSending ? null : _sendResetEmail,
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE52521),
-                    foregroundColor: Colors.white,
+                    backgroundColor: HyAcademyPalette.accent,
+                    foregroundColor: HyAcademyPalette.onAccent,
                     shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
                     elevation: 8,
-                    shadowColor: const Color(0x55E52521),
+                    shadowColor: HyAcademyPalette.accent.withValues(alpha: 0.33),
                   ),
                   child: _isSending
-                      ? const SizedBox(
+                      ?  SizedBox(
                           height: 24,
                           width: 24,
-                          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+                          child: CircularProgressIndicator(color: HyAcademyPalette.onAccent, strokeWidth: 2),
                         )
-                      : const Text(
+                      :  Text(
                           'إرسال رابط الاستعادة',
                           style: TextStyle(
-                              color: Colors.white, fontSize: 18, fontWeight: FontWeight.w900),
+                              color: HyAcademyPalette.onAccent, fontSize: 18, fontWeight: FontWeight.w900),
                         ),
                 ),
               ),
               const SizedBox(height: 16),
               TextButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('العودة لتسجيل الدخول', style: TextStyle(color: Colors.white70)),
+                child:  Text('العودة لتسجيل الدخول', style: TextStyle(color: HyAcademyPalette.textSecondary)),
               ),
             ],
           ),
@@ -2477,11 +2733,11 @@ class _HomeScreenState extends State<HomeScreen> {
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             color: isActive
-                ? const Color(0xFFE52521).withValues(alpha: 0.18)
+                ? HyAcademyPalette.accent.withValues(alpha: 0.18)
                 : Colors.transparent,
             borderRadius: BorderRadius.circular(12),
             border: isActive
-                ? Border.all(color: const Color(0xFFE52521), width: 1.5)
+                ? Border.all(color: HyAcademyPalette.accent, width: 1.5)
                 : null,
           ),
           child: Row(
@@ -2490,7 +2746,7 @@ class _HomeScreenState extends State<HomeScreen> {
               Icon(
                 icon,
                 size: 22,
-                color: isActive ? const Color(0xFFE52521) : (isDark ? Colors.white70 : Colors.grey),
+                color: isActive ?  HyAcademyPalette.accent : HyAcademyPalette.appBarText.withValues(alpha: 0.76),
               ),
               const SizedBox(width: 8),
               Flexible(
@@ -2500,8 +2756,8 @@ class _HomeScreenState extends State<HomeScreen> {
                     fontSize: 12,
                     fontWeight: isActive ? FontWeight.w700 : FontWeight.w500,
                     color: isActive
-                        ? const Color(0xFFE52521)
-                        : (isDark ? Colors.white70 : Colors.grey.shade700),
+                        ? HyAcademyPalette.accent
+                        : HyAcademyPalette.appBarText.withValues(alpha: 0.76),
                   ),
                   overflow: TextOverflow.ellipsis,
                 ),
@@ -2515,7 +2771,11 @@ class _HomeScreenState extends State<HomeScreen> {
 
   void _logout(BuildContext context) async {
     final prefs = await SharedPreferences.getInstance();
+    final savedTheme = prefs.getBool('hy_academy_dark_mode');
     await prefs.clear();
+    if (savedTheme != null) {
+      await prefs.setBool('hy_academy_dark_mode', savedTheme);
+    }
     try {
       await GoogleSignIn().signOut();
     } catch (_) {}
@@ -2550,25 +2810,25 @@ class _HomeScreenState extends State<HomeScreen> {
 
             return Container(
               height: MediaQuery.of(context).size.height * 0.65,
-              decoration: const BoxDecoration(
-                color: Color(0xFF14141C),
+              decoration:  BoxDecoration(
+                color: HyAcademyPalette.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
               ),
               padding: const EdgeInsets.all(26),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
+                   Text(
                     'الإشعارات والتحديثات 🔔',
                     style: TextStyle(
-                        color: Color(0xFFE52521), fontSize: 20, fontWeight: FontWeight.w900),
+                        color: HyAcademyPalette.accent, fontSize: 20, fontWeight: FontWeight.w900),
                   ),
-                  const Divider(color: Colors.white12, height: 30),
+                   Divider(color: HyAcademyPalette.divider, height: 30),
                   Expanded(
                     child: (broadcastNotifs.isEmpty && localNotifs.isEmpty)
-                        ? const Center(
+                        ?  Center(
                             child: Text('لا توجد إشعارات حالياً',
-                                style: TextStyle(color: Colors.white38)))
+                                style: TextStyle(color: HyAcademyPalette.textMuted)))
                         : ListView(
                             children: [
                               ...broadcastNotifs.map((doc) {
@@ -2578,27 +2838,27 @@ class _HomeScreenState extends State<HomeScreen> {
                                     ? '${ts.toDate().hour}:${ts.toDate().minute.toString().padLeft(2, '0')}'
                                     : '';
                                 return ListTile(
-                                  leading: const Icon(Icons.campaign_rounded,
-                                      color: Color(0xFFE52521)),
+                                  leading:  Icon(Icons.campaign_rounded,
+                                      color: HyAcademyPalette.accent),
                                   title: Text(data['title'] ?? '',
-                                      style: const TextStyle(
-                                          color: Colors.white, fontWeight: FontWeight.bold)),
+                                      style:  TextStyle(
+                                          color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                                   subtitle: Text(data['message'] ?? '',
-                                      style: const TextStyle(color: Colors.white70)),
+                                      style:  TextStyle(color: HyAcademyPalette.textSecondary)),
                                   trailing: Text(timeStr,
-                                      style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                                      style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                                 );
                               }),
                               ...localNotifs.map((item) {
                                 return ListTile(
                                   leading: Icon(item.icon, color: item.iconColor),
                                   title: Text(item.title,
-                                      style: const TextStyle(
-                                          color: Colors.white, fontWeight: FontWeight.bold)),
+                                      style:  TextStyle(
+                                          color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                                   subtitle: Text(item.message,
-                                      style: const TextStyle(color: Colors.white70)),
+                                      style:  TextStyle(color: HyAcademyPalette.textSecondary)),
                                   trailing: Text(item.time,
-                                      style: const TextStyle(color: Colors.grey, fontSize: 11)),
+                                      style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                                 );
                               }),
                             ],
@@ -2631,8 +2891,8 @@ class _HomeScreenState extends State<HomeScreen> {
 
             return Container(
               height: MediaQuery.of(context).size.height * 0.7,
-              decoration: const BoxDecoration(
-                color: Color(0xFF14141C),
+              decoration:  BoxDecoration(
+                color: HyAcademyPalette.surface,
                 borderRadius: BorderRadius.vertical(top: Radius.circular(35)),
               ),
               padding: const EdgeInsets.all(24),
@@ -2642,13 +2902,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Text(
+                       Text(
                         'سلة المشتريات 🛒',
                         style: TextStyle(
-                            color: Color(0xFFE52521), fontSize: 20, fontWeight: FontWeight.w900),
+                            color: HyAcademyPalette.accent, fontSize: 20, fontWeight: FontWeight.w900),
                       ),
                       IconButton(
-                        icon: const Icon(Icons.delete_sweep, color: Colors.redAccent),
+                        icon:  Icon(Icons.delete_sweep, color: HyAcademyPalette.error),
                         onPressed: () {
                           setModalState(() {
                             globalCart.clear();
@@ -2659,12 +2919,12 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                   ),
-                  const Divider(color: Colors.white12, height: 20),
+                   Divider(color: HyAcademyPalette.divider, height: 20),
                   Expanded(
                     child: globalCart.isEmpty
-                        ? const Center(
+                        ?  Center(
                             child: Text('سلة المشتريات فارغة حالياً',
-                                style: TextStyle(color: Colors.white38)))
+                                style: TextStyle(color: HyAcademyPalette.textMuted)))
                         : ListView.builder(
                             itemCount: globalCart.length,
                             itemBuilder: (context, index) {
@@ -2682,13 +2942,13 @@ class _HomeScreenState extends State<HomeScreen> {
                                   ),
                                 ),
                                 title: Text(cartItem['title'] ?? '',
-                                    style: const TextStyle(
-                                        color: Colors.white, fontWeight: FontWeight.bold)),
+                                    style:  TextStyle(
+                                        color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                                 subtitle: Text(
                                     'العدد: ${cartItem['qty']} | السعر: ${cartItem['price']}',
-                                    style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                                    style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                                 trailing: IconButton(
-                                  icon: const Icon(Icons.remove_circle_outline, color: Colors.red),
+                                  icon:  Icon(Icons.remove_circle_outline, color: HyAcademyPalette.error),
                                   onPressed: () {
                                     setModalState(() {
                                       globalCart.removeAt(index);
@@ -2700,17 +2960,17 @@ class _HomeScreenState extends State<HomeScreen> {
                             },
                           ),
                   ),
-                  const Divider(color: Colors.white12),
+                   Divider(color: HyAcademyPalette.divider),
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('الإجمالي: $totalCartPriceStr',
-                          style: const TextStyle(
-                              color: Color(0xFFE52521),
+                          style:  TextStyle(
+                              color: HyAcademyPalette.accent,
                               fontSize: 16,
                               fontWeight: FontWeight.w900)),
                       ElevatedButton.icon(
-                        style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                        style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.success),
                         onPressed: globalCart.isEmpty
                             ? null
                             : () async {
@@ -2748,9 +3008,9 @@ class _HomeScreenState extends State<HomeScreen> {
                                 ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                                     content: Text('تم توجيهك إلى واتساب لإتمام طلب السلة بنجاح!')));
                               },
-                        icon: const Icon(Icons.chat, color: Colors.white),
-                        label: const Text('طلب السلة عبر واتساب',
-                            style: TextStyle(color: Colors.white)),
+                        icon:  Icon(Icons.chat, color: HyAcademyPalette.textPrimary),
+                        label:  Text('طلب السلة عبر واتساب',
+                            style: TextStyle(color: HyAcademyPalette.textPrimary)),
                       ),
                     ],
                   ),
@@ -2774,19 +3034,19 @@ class _HomeScreenState extends State<HomeScreen> {
         bool? shouldExit = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            backgroundColor: const Color(0xFF14141C),
-            title: const Text('تأكيد الخروج',
-                style: TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
-            content: const Text('هل تريد الخروج من التطبيق؟', style: TextStyle(color: Colors.white)),
+            backgroundColor: HyAcademyPalette.surface,
+            title:  Text('تأكيد الخروج',
+                style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
+            content:  Text('هل تريد الخروج من التطبيق؟', style: TextStyle(color: HyAcademyPalette.textPrimary)),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text('لا', style: TextStyle(color: Colors.grey)),
+                child:  Text('لا', style: TextStyle(color: HyAcademyPalette.textMuted)),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text('نعم', style: TextStyle(color: Colors.white)),
+                child:  Text('نعم', style: TextStyle(color: HyAcademyPalette.onAccent)),
               ),
             ],
           ),
@@ -2799,20 +3059,20 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Scaffold(
             drawer: Drawer(
-          backgroundColor: const Color(0xFF14141C),
+          backgroundColor: HyAcademyPalette.surface,
           child: ListView(
             padding: EdgeInsets.zero,
             children: [
-              const DrawerHeader(
+               DrawerHeader(
                 decoration: BoxDecoration(
-                    gradient: LinearGradient(colors: [Color(0xFFE52521), Color(0xFF14141C)])),
+                    gradient: LinearGradient(colors: [HyAcademyPalette.accent, HyAcademyPalette.surface])),
                 child: SizedBox.shrink(),
               ),
-              const Padding(
+               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text('المواد الجامعية المفعلة لدي',
                     style: TextStyle(
-                        color: Color(0xFFE52521),
+                        color: HyAcademyPalette.accent,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.8)),
@@ -2823,9 +3083,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 builder: (context, snap) {
                   List<String> activeIds = snap.data ?? [];
                   if (activeIds.isEmpty) {
-                    return const ListTile(
+                    return  ListTile(
                         title: Text('لا توجد مواد جامعية مفعلة حالياً',
-                            style: TextStyle(color: Colors.grey)));
+                            style: TextStyle(color: HyAcademyPalette.textMuted)));
                   }
                   return Column(
                     mainAxisSize: MainAxisSize.min,
@@ -2841,17 +3101,17 @@ class _HomeScreenState extends State<HomeScreen> {
                                 if (c == null) return const SizedBox.shrink();
                                 c['id'] = csnap.data!.id;
                                 return ListTile(
-                                  leading: const Icon(Icons.school_rounded,
-                                      color: Colors.greenAccent, size: 22),
+                                  leading:  Icon(Icons.school_rounded,
+                                      color: HyAcademyPalette.success, size: 22),
                                   title: Text(c['title'] ?? 'مقرر',
-                                      style: const TextStyle(
-                                          color: Colors.white,
+                                      style:  TextStyle(
+                                          color: HyAcademyPalette.textPrimary,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600)),
                                   subtitle: Text(c['university'] ?? '',
-                                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                                  trailing: const Icon(Icons.chevron_right,
-                                      color: Colors.white54, size: 18),
+                                      style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
+                                  trailing:  Icon(Icons.chevron_right,
+                                      color: HyAcademyPalette.textMuted, size: 18),
                                   onTap: () {
                                     Navigator.pop(context);
                                     Navigator.push(
@@ -2869,12 +3129,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              const Divider(color: Colors.white12, height: 24),
-              const Padding(
+               Divider(color: HyAcademyPalette.divider, height: 24),
+               Padding(
                 padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
                 child: Text('الدورات التدريبية المفعلة لدي',
                     style: TextStyle(
-                        color: Color(0xFFE52521),
+                        color: HyAcademyPalette.accent,
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
                         letterSpacing: 0.8)),
@@ -2885,9 +3145,9 @@ class _HomeScreenState extends State<HomeScreen> {
                 builder: (context, snap) {
                   List<String> activeIds = snap.data ?? [];
                   if (activeIds.isEmpty) {
-                    return const ListTile(
+                    return  ListTile(
                         title: Text('لا توجد دورات تدريبية مفعلة حالياً',
-                            style: TextStyle(color: Colors.grey)));
+                            style: TextStyle(color: HyAcademyPalette.textMuted)));
                   }
                   return Column(
                     mainAxisSize: MainAxisSize.min,
@@ -2905,18 +3165,18 @@ class _HomeScreenState extends State<HomeScreen> {
                                 if (c == null) return const SizedBox.shrink();
                                 c['id'] = csnap.data!.id;
                                 return ListTile(
-                                  leading: const Icon(Icons.work_rounded,
-                                      color: Colors.amberAccent, size: 22),
+                                  leading:  Icon(Icons.work_rounded,
+                                      color: HyAcademyPalette.accent, size: 22),
                                   title: Text(c['title'] ?? 'دورة تدريبية',
-                                      style: const TextStyle(
-                                          color: Colors.white,
+                                      style:  TextStyle(
+                                          color: HyAcademyPalette.textPrimary,
                                           fontSize: 13,
                                           fontWeight: FontWeight.w600)),
                                   subtitle: Text(
                                       '${c['category'] ?? ''} - ${c['subCategory'] ?? ''}',
-                                      style: const TextStyle(color: Colors.white70, fontSize: 11)),
-                                  trailing: const Icon(Icons.chevron_right,
-                                      color: Colors.white54, size: 18),
+                                      style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
+                                  trailing:  Icon(Icons.chevron_right,
+                                      color: HyAcademyPalette.textMuted, size: 18),
                                   onTap: () {
                                     Navigator.pop(context);
                                     Navigator.push(
@@ -2934,11 +3194,11 @@ class _HomeScreenState extends State<HomeScreen> {
                   );
                 },
               ),
-              const Divider(color: Colors.white12, height: 20),
+               Divider(color: HyAcademyPalette.divider, height: 20),
               ListTile(
-                leading: const Icon(Icons.download_for_offline, color: Color(0xFFE52521)),
-                title: const Text('المنزّلات', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                subtitle: const Text('الفيديوهات وملفات PDF وبنوك الأسئلة دون إنترنت', style: TextStyle(color: Colors.white60, fontSize: 11)),
+                leading:  Icon(Icons.download_for_offline, color: HyAcademyPalette.accent),
+                title:  Text('المنزّلات', style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
+                subtitle:  Text('الفيديوهات وملفات PDF وبنوك الأسئلة دون إنترنت', style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
                 onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => HyOfflineDownloadsScreen(userUid: widget.userUid, isAdmin: widget.isAdmin))); },
               ),
             ],
@@ -2948,7 +3208,7 @@ class _HomeScreenState extends State<HomeScreen> {
           automaticallyImplyLeading: false,
           leading: Builder(
             builder: (ctx) => IconButton(
-              icon: const Icon(Icons.menu_rounded, color: Color(0xFFE52521)),
+              icon:  Icon(Icons.menu_rounded, color: HyAcademyPalette.accent),
               onPressed: () => Scaffold.of(ctx).openDrawer(),
             ),
           ),
@@ -2962,7 +3222,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   height: 32,
                   fit: BoxFit.cover,
                   errorBuilder: (context, error, stackTrace) =>
-                      const Icon(Icons.storefront, color: Color(0xFFE52521)),
+                       Icon(Icons.storefront, color: HyAcademyPalette.accent),
                 ),
               ),
               const SizedBox(width: 8),
@@ -2974,7 +3234,7 @@ class _HomeScreenState extends State<HomeScreen> {
               alignment: Alignment.center,
               children: [
                 IconButton(
-                  icon: const Icon(Icons.shopping_cart_rounded, color: Color(0xFFE52521)),
+                  icon:  Icon(Icons.shopping_cart_rounded, color: HyAcademyPalette.accent),
                   onPressed: _openCartSheet,
                   tooltip: 'سلة المشتريات',
                 ),
@@ -2985,10 +3245,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     child: Container(
                       padding: const EdgeInsets.all(4),
                       decoration:
-                          const BoxDecoration(color: Color(0xFFE52521), shape: BoxShape.circle),
+                           BoxDecoration(color: HyAcademyPalette.accent, shape: BoxShape.circle),
                       child: Text('${globalCart.length}',
-                          style: const TextStyle(
-                              color: Colors.white, fontSize: 9, fontWeight: FontWeight.bold)),
+                          style:  TextStyle(
+                              color: HyAcademyPalette.onAccent, fontSize: 9, fontWeight: FontWeight.bold)),
                     ),
                   ),
               ],
@@ -2996,18 +3256,19 @@ class _HomeScreenState extends State<HomeScreen> {
             IconButton(
               icon: Icon(
                   isDark ? Icons.light_mode_rounded : Icons.dark_mode_rounded,
-                  color: const Color(0xFFE52521)),
+                  color: HyAcademyPalette.accent),
               onPressed: () => HyAcademyApp.of(context).toggleTheme(),
+              tooltip: isDark ? 'التبديل إلى الوضع الفاتح' : 'التبديل إلى الوضع الداكن',
             ),
             IconButton(
-              icon: const Icon(Icons.notifications_none_rounded, color: Color(0xFFE52521)),
+              icon:  Icon(Icons.notifications_none_rounded, color: HyAcademyPalette.accent),
               onPressed: _openNotificationsSheet,
             ),
             if (widget.isAdmin)
               TextButton.icon(
-                icon: const Icon(Icons.admin_panel_settings_rounded, color: Color(0xFFE52521)),
-                label: const Text('لوحة الأدمن',
-                    style: TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+                icon:  Icon(Icons.admin_panel_settings_rounded, color: HyAcademyPalette.accent),
+                label:  Text('لوحة الأدمن',
+                    style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                 onPressed: () {
                   Navigator.push(
                     context,
@@ -3043,17 +3304,17 @@ class _HomeScreenState extends State<HomeScreen> {
                     : _buildProfileTab(),
         bottomNavigationBar: Container(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF14141C) : Colors.white,
+            color: HyAcademyPalette.appBar,
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withValues(alpha: 0.15),
+                color: HyAcademyPalette.shadow,
                 blurRadius: 8,
                 offset: const Offset(0, -2),
               ),
             ],
             border: Border(
               top: BorderSide(
-                color: isDark ? Colors.white12 : Colors.grey.shade300,
+                color: isDark ? HyAcademyPalette.divider : HyAcademyPalette.border,
                 width: 0.5,
               ),
             ),
@@ -3119,17 +3380,17 @@ class _HomeScreenState extends State<HomeScreen> {
                   margin: const EdgeInsets.all(8),
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
                   decoration: BoxDecoration(
-                    gradient: const LinearGradient(
-                      colors: [Color(0xFF2E1A22), Color(0xFF14141C), Color(0xFF1F1218)],
+                    gradient:  LinearGradient(
+                      colors: [HyAcademyPalette.surfaceVariant, HyAcademyPalette.surface, HyAcademyPalette.background],
                       begin: Alignment.topLeft,
                       end: Alignment.bottomRight,
                     ),
                     borderRadius: BorderRadius.circular(16),
                     border:
-                        Border.all(color: const Color(0xFFE52521).withValues(alpha: 0.6), width: 2),
+                        Border.all(color: HyAcademyPalette.accent.withValues(alpha: 0.6), width: 2),
                     boxShadow: [
                       BoxShadow(
-                        color: const Color(0xFFE52521).withValues(alpha: 0.25),
+                        color: HyAcademyPalette.accent.withValues(alpha: 0.25),
                         blurRadius: 12,
                         offset: const Offset(0, 4),
                       ),
@@ -3138,24 +3399,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
+                       Text(
                         'Welcome to hy Academy',
                         style: TextStyle(
-                            color: Colors.white,
+                            color: HyAcademyPalette.textPrimary,
                             fontSize: 15,
                             fontWeight: FontWeight.bold,
                             letterSpacing: 0.8),
                       ),
                       const SizedBox(height: 2),
-                      const Text(
+                       Text(
                         'كل ما يحتاجه الطالب الجامعي تجده هنا',
-                        style: TextStyle(color: Colors.white70, fontSize: 12),
+                        style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12),
                       ),
                       const SizedBox(height: 4),
                       Text(
                         'أهلاً بك، ${widget.userName}',
-                        style: const TextStyle(
-                          color: Colors.amberAccent,
+                        style:  TextStyle(
+                          color: HyAcademyPalette.accent,
                           fontSize: 14,
                           fontWeight: FontWeight.w900,
                         ),
@@ -3179,9 +3440,9 @@ class _HomeScreenState extends State<HomeScreen> {
               controller: _searchController,
               decoration: InputDecoration(
                 hintText: 'ابحث عن منتج أو عرض في المتجر...',
-                prefixIcon: const Icon(Icons.search_rounded, color: Color(0xFFE52521), size: 20),
+                prefixIcon:  Icon(Icons.search_rounded, color: HyAcademyPalette.accent, size: 20),
                 filled: true,
-                fillColor: const Color(0xFF1E1E28),
+                fillColor: HyAcademyPalette.card,
                 border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(10), borderSide: BorderSide.none),
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
@@ -3209,14 +3470,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   padding: const EdgeInsets.symmetric(horizontal: 2),
                   child: ChoiceChip(
                     avatar: Icon(icon,
-                        color: isSelected ? Colors.white : const Color(0xFFE52521), size: 16),
+                        color: isSelected ? HyAcademyPalette.onAccent : HyAcademyPalette.accent, size: 16),
                     label: Text(cat, style: const TextStyle(fontSize: 12)),
                     selected: isSelected,
-                    selectedColor: const Color(0xFFE52521),
+                    selectedColor: HyAcademyPalette.accent,
                     labelStyle: TextStyle(
                         color: isSelected
-                            ? Colors.white
-                            : (isDark ? Colors.white70 : Colors.black87),
+                            ? HyAcademyPalette.onAccent
+                            : HyAcademyPalette.textSecondary,
                         fontWeight: FontWeight.bold),
                     onSelected: (_) => setState(() => selectedCategory = cat),
                   ),
@@ -3271,7 +3532,7 @@ class _HomeScreenState extends State<HomeScreen> {
         children: [
           Container(
             padding: const EdgeInsets.all(4),
-            decoration: const BoxDecoration(shape: BoxShape.circle, color: Color(0xFFE52521)),
+            decoration:  BoxDecoration(shape: BoxShape.circle, color: HyAcademyPalette.accent),
             child: ClipOval(
               child: Image.asset(
                 'assets/icon/icon.jpg',
@@ -3279,7 +3540,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 height: 80,
                 fit: BoxFit.cover,
                 errorBuilder: (context, error, stackTrace) =>
-                    const Icon(Icons.person, size: 80, color: Colors.white),
+                     Icon(Icons.person, size: 80, color: HyAcademyPalette.onAccent),
               ),
             ),
           ),
@@ -3287,18 +3548,18 @@ class _HomeScreenState extends State<HomeScreen> {
           Text(widget.userName,
               style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w900)),
           const SizedBox(height: 6),
-          Text(widget.userPhone, style: const TextStyle(color: Colors.grey)),
+          Text(widget.userPhone, style:  TextStyle(color: HyAcademyPalette.textMuted)),
           const SizedBox(height: 12),
           Chip(
               label: Text(
                   'UID: ${widget.userUid.substring(0, min(15, widget.userUid.length))}...',
-                  style: const TextStyle(
-                      color: Color(0xFFE52521), fontWeight: FontWeight.bold))),
+                  style:  TextStyle(
+                      color: HyAcademyPalette.accent, fontWeight: FontWeight.bold))),
           const SizedBox(height: 30),
           OutlinedButton.icon(
-            style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.red)),
-            icon: const Icon(Icons.logout, color: Colors.red),
-            label: const Text('تسجيل خروج', style: TextStyle(color: Colors.red)),
+            style: OutlinedButton.styleFrom(side:  BorderSide(color: HyAcademyPalette.error)),
+            icon:  Icon(Icons.logout, color: HyAcademyPalette.error),
+            label:  Text('تسجيل خروج', style: TextStyle(color: HyAcademyPalette.error)),
             onPressed: () => _logout(context),
           ),
         ],
@@ -3393,9 +3654,9 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
 
     return Container(
       decoration: BoxDecoration(
-        color: const Color(0xFF181820),
+        color: HyAcademyPalette.surface,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+        border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -3421,15 +3682,15 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                   GestureDetector(
                     onTap: _closeAd,
                     child: Container(
-                      color: Colors.purple.shade900,
-                      child: const Column(
+                      color: HyAcademyPalette.brandPurple,
+                      child:  Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.video_library_rounded, color: Colors.white, size: 36),
+                          Icon(Icons.video_library_rounded, color: HyAcademyPalette.ivory, size: 36),
                           SizedBox(height: 4),
                           Text('إعلان إنستغرام',
                               style: TextStyle(
-                                  color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                                  color: HyAcademyPalette.ivory, fontWeight: FontWeight.bold, fontSize: 11)),
                         ],
                       ),
                     ),
@@ -3443,15 +3704,15 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                       width: double.infinity,
                       height: double.infinity,
                       errorWidget: (context, url, error) => Container(
-                        color: Colors.black87,
-                        child: const Column(
+                        color: HyAcademyPalette.imageFallback,
+                        child:  Column(
                           mainAxisAlignment: MainAxisAlignment.center,
                           children: [
-                            Icon(Icons.broken_image, color: Color(0xFFE52521), size: 45),
+                            Icon(Icons.broken_image, color: HyAcademyPalette.accent, size: 45),
                             SizedBox(height: 4),
                             Text('صورة إعلانية',
                                 style: TextStyle(
-                                    color: Colors.white, fontWeight: FontWeight.bold, fontSize: 11)),
+                                    color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 11)),
                           ],
                         ),
                       ),
@@ -3463,13 +3724,13 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFE52521),
+                      color: HyAcademyPalette.accent,
                       borderRadius: BorderRadius.circular(8),
                     ),
-                    child: const Text(
+                    child:  Text(
                       'إعلان مميز 📢',
                       style: TextStyle(
-                          color: Colors.white, fontSize: 10, fontWeight: FontWeight.bold),
+                          color: HyAcademyPalette.onAccent, fontSize: 10, fontWeight: FontWeight.bold),
                     ),
                   ),
                 ),
@@ -3481,9 +3742,9 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text('إعلان برعاية المتجر',
+                 Text('إعلان برعاية المتجر',
                     style:
-                        TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white)),
+                        TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary)),
                 const SizedBox(height: 6),
                 Row(
                   children: [
@@ -3492,7 +3753,7 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                         height: 32,
                         child: ElevatedButton(
                           style: ElevatedButton.styleFrom(
-                            backgroundColor: isInstagram ? Colors.purple : const Color(0xFFE52521),
+                            backgroundColor: isInstagram ? HyAcademyPalette.brandPurple : HyAcademyPalette.accent,
                             padding: EdgeInsets.zero,
                             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                           ),
@@ -3503,7 +3764,7 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                             }
                           },
                           child: Text(isInstagram ? 'زيارة انستغرام' : 'مشاهدة الإعلان',
-                              style: const TextStyle(fontSize: 11, color: Colors.white)),
+                              style:  TextStyle(fontSize: 11, color: HyAcademyPalette.ivory)),
                         ),
                       ),
                     ),
@@ -3513,12 +3774,12 @@ class _InlineVideoAdCardState extends State<InlineVideoAdCard> {
                       child: OutlinedButton.icon(
                         style: OutlinedButton.styleFrom(
                           padding: const EdgeInsets.symmetric(horizontal: 12),
-                          side: const BorderSide(color: Colors.white38),
+                          side:  BorderSide(color: HyAcademyPalette.textMuted),
                           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                         ),
-                        icon: const Icon(Icons.stop_rounded, size: 16, color: Colors.white),
-                        label: const Text('إيقاف',
-                            style: TextStyle(fontSize: 11, color: Colors.white)),
+                        icon:  Icon(Icons.stop_rounded, size: 16, color: HyAcademyPalette.textSecondary),
+                        label:  Text('إيقاف',
+                            style: TextStyle(fontSize: 11, color: HyAcademyPalette.textSecondary)),
                         onPressed: _closeAd,
                       ),
                     ),
@@ -3605,7 +3866,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
       title: 'تم إرسال طلب المتجر بنجاح 🛒',
       message: 'تم إرسال طلب (${widget.product['title']}) عبر واتساب للإدارة.',
       icon: Icons.shopping_bag_rounded,
-      iconColor: const Color(0xFFE52521),
+      iconColor: HyAcademyPalette.accent,
     );
 
     if (!mounted) return;
@@ -3626,65 +3887,65 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E28),
-        title: const Text('تعديل المنتج', style: TextStyle(color: Colors.white)),
+        backgroundColor: HyAcademyPalette.card,
+        title:  Text('تعديل المنتج', style: TextStyle(color: HyAcademyPalette.textPrimary)),
         content: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               TextField(
                   controller: titleCtrl,
-                  decoration: const InputDecoration(
+                  decoration:  InputDecoration(
                       labelText: 'اسم المنتج',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle: TextStyle(color: HyAcademyPalette.textSecondary),
                       enabledBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE52521))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.accent)),
                       focusedBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Colors.redAccent)))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.error)))),
               const SizedBox(height: 10),
               TextField(
                   controller: priceCtrl,
-                  decoration: const InputDecoration(
+                  decoration:  InputDecoration(
                       labelText: 'السعر',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle: TextStyle(color: HyAcademyPalette.textSecondary),
                       enabledBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE52521))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.accent)),
                       focusedBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Colors.redAccent))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.error))),
                   keyboardType: const TextInputType.numberWithOptions(decimal: true)),
               const SizedBox(height: 10),
               TextField(
                   controller: categoryCtrl,
-                  decoration: const InputDecoration(
+                  decoration:  InputDecoration(
                       labelText: 'القسم',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle: TextStyle(color: HyAcademyPalette.textSecondary),
                       enabledBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE52521))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.accent)),
                       focusedBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Colors.redAccent)))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.error)))),
               const SizedBox(height: 10),
               TextField(
                   controller: descCtrl,
-                  decoration: const InputDecoration(
+                  decoration:  InputDecoration(
                       labelText: 'الوصف',
-                      labelStyle: TextStyle(color: Colors.white70),
+                      labelStyle: TextStyle(color: HyAcademyPalette.textSecondary),
                       enabledBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Color(0xFFE52521))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.accent)),
                       focusedBorder:
-                          UnderlineInputBorder(borderSide: BorderSide(color: Colors.redAccent))),
+                          UnderlineInputBorder(borderSide: BorderSide(color: HyAcademyPalette.error))),
                   maxLines: 2),
               const SizedBox(height: 10),
               Text(imageUrl.isNotEmpty ? 'الصورة الحالية: $imageUrl' : 'لا توجد صورة',
-                  style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                  style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
             ],
           ),
         ),
         actions: [
           TextButton(
               onPressed: () => Navigator.pop(ctx),
-              child: const Text('إلغاء', style: TextStyle(color: Colors.grey))),
+              child:  Text('إلغاء', style: TextStyle(color: HyAcademyPalette.textMuted))),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
             onPressed: () async {
               int priceNum = int.tryParse(priceCtrl.text.trim()) ?? 0;
               String currency = widget.product['currency'] ?? 'ل.س';
@@ -3705,7 +3966,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
               ScaffoldMessenger.of(context)
                   .showSnackBar(const SnackBar(content: Text('تم تحديث المنتج بنجاح ✅')));
             },
-            child: const Text('حفظ', style: TextStyle(color: Colors.white)),
+            child:  Text('حفظ', style: TextStyle(color: HyAcademyPalette.onAccent)),
           ),
         ],
       ),
@@ -3716,13 +3977,13 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
     showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E28),
+        backgroundColor: HyAcademyPalette.card,
         title: const Text('حذف المنتج'),
         content: const Text('هل أنت متأكد من حذف هذا المنتج نهائياً؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تراجع')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
             onPressed: () async {
               String colName = widget.product['isBundle'] == true ? 'bundles' : 'products';
               await FirebaseFirestore.instance
@@ -3752,19 +4013,19 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
         actions: [
           if (widget.isAdmin)
             IconButton(
-              icon: const Icon(Icons.edit_rounded, color: Color(0xFFE52521)),
+              icon:  Icon(Icons.edit_rounded, color: HyAcademyPalette.accent),
               onPressed: _editProduct,
               tooltip: 'تعديل المنتج',
             ),
           if (widget.isAdmin)
             IconButton(
-              icon: const Icon(Icons.delete_forever_rounded, color: Colors.redAccent),
+              icon:  Icon(Icons.delete_forever_rounded, color: HyAcademyPalette.error),
               onPressed: _deleteProduct,
               tooltip: 'حذف المنتج',
             ),
           IconButton(
             icon: Icon(isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                color: Colors.redAccent),
+                color: HyAcademyPalette.error),
             onPressed: () {
               setState(() {
                 if (isFav) {
@@ -3794,9 +4055,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   memCacheHeight: 600,
                   errorWidget: (context, url, error) => Container(
                     height: 250,
-                    color: Colors.grey.shade900,
-                    child: const Center(
-                        child: Icon(Icons.broken_image, size: 50, color: Colors.grey)),
+                    color: HyAcademyPalette.surface,
+                    child:  Center(
+                        child: Icon(Icons.broken_image, size: 50, color: HyAcademyPalette.textMuted)),
                   ),
                 ),
               ),
@@ -3808,37 +4069,37 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 Expanded(
                   child: Text(
                     widget.product['title'] ?? '',
-                    style: const TextStyle(
-                        fontSize: 22, fontWeight: FontWeight.w900, color: Colors.white),
+                    style:  TextStyle(
+                        fontSize: 22, fontWeight: FontWeight.w900, color: HyAcademyPalette.textPrimary),
                   ),
                 ),
                 Text(
                   widget.product['price'] ?? '',
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.w900, color: Color(0xFFE52521)),
+                  style:  TextStyle(
+                      fontSize: 20, fontWeight: FontWeight.w900, color: HyAcademyPalette.accent),
                 ),
               ],
             ),
             const SizedBox(height: 10),
             Chip(
               label: Text('القسم: ${widget.product['category'] ?? 'عام'}',
-                  style: const TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
-              backgroundColor: const Color(0xFFE52521).withValues(alpha: 0.15),
+                  style:  TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
+              backgroundColor: HyAcademyPalette.accent.withValues(alpha: 0.15),
             ),
             const SizedBox(height: 16),
-            const Text('تفاصيل المنتج:',
+             Text('تفاصيل المنتج:',
                 style:
-                    TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: Colors.white70)),
+                    TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: HyAcademyPalette.textSecondary)),
             const SizedBox(height: 6),
             Text(
               (widget.product['description'] ?? '').toString().isNotEmpty
                   ? widget.product['description']
                   : 'لا توجد تفاصيل إضافية متاحة لهذا المنتج حالياً.',
-              style: const TextStyle(fontSize: 14, color: Colors.white60, height: 1.5),
+              style:  TextStyle(fontSize: 14, color: HyAcademyPalette.textSecondary, height: 1.5),
             ),
-            const Divider(color: Colors.white24, height: 35),
-            const Text('تحديد عدد القطع:',
-                style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+             Divider(color: HyAcademyPalette.divider, height: 35),
+             Text('تحديد عدد القطع:',
+                style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
             const SizedBox(height: 8),
             Row(
               children: [
@@ -3846,28 +4107,28 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   onPressed: () {
                     if (quantity > 1) setState(() => quantity--);
                   },
-                  icon: const Icon(Icons.remove_circle, color: Color(0xFFE52521), size: 32),
+                  icon:  Icon(Icons.remove_circle, color: HyAcademyPalette.accent, size: 32),
                 ),
                 Container(
                   padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
                   decoration: BoxDecoration(
-                      color: const Color(0xFF1E1E28), borderRadius: BorderRadius.circular(12)),
+                      color: HyAcademyPalette.card, borderRadius: BorderRadius.circular(12)),
                   child: Text('$quantity',
-                      style: const TextStyle(
-                          fontSize: 18, fontWeight: FontWeight.bold, color: Colors.white)),
+                      style:  TextStyle(
+                          fontSize: 18, fontWeight: FontWeight.bold, color: HyAcademyPalette.textPrimary)),
                 ),
                 IconButton(
                   onPressed: () => setState(() => quantity++),
-                  icon: const Icon(Icons.add_circle, color: Color(0xFFE52521), size: 32),
+                  icon:  Icon(Icons.add_circle, color: HyAcademyPalette.accent, size: 32),
                 ),
               ],
             ),
             const SizedBox(height: 16),
             TextField(
               controller: _recipientPhoneController,
-              decoration: const InputDecoration(
+              decoration:  InputDecoration(
                 labelText: 'رقم هاتف المستلم (إجباري)',
-                prefixIcon: Icon(Icons.phone_rounded, color: Color(0xFFE52521)),
+                prefixIcon: Icon(Icons.phone_rounded, color: HyAcademyPalette.accent),
                 filled: true,
               ),
               keyboardType: TextInputType.phone,
@@ -3875,9 +4136,9 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
             const SizedBox(height: 16),
             TextField(
               controller: _locationController,
-              decoration: const InputDecoration(
+              decoration:  InputDecoration(
                 labelText: 'مكان التوصيل أو الجامعة بالتفصيل',
-                prefixIcon: Icon(Icons.location_on, color: Color(0xFFE52521)),
+                prefixIcon: Icon(Icons.location_on, color: HyAcademyPalette.accent),
                 filled: true,
               ),
             ),
@@ -3888,12 +4149,12 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                   child: SizedBox(
                     height: 54,
                     child: ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
+                      style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.success),
                       onPressed: _orderViaWhatsApp,
-                      icon: const Icon(Icons.chat, color: Colors.white),
-                      label: const Text('طلب عبر واتساب 🛒',
+                      icon:  Icon(Icons.chat, color: HyAcademyPalette.textPrimary),
+                      label:  Text('طلب عبر واتساب 🛒',
                           style: TextStyle(
-                              color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                              color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.w900, fontSize: 16)),
                     ),
                   ),
                 ),
@@ -3901,7 +4162,7 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                 SizedBox(
                   height: 54,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E1E28)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.card),
                     onPressed: () {
                       globalCart.add({
                         'title': widget.product['title'],
@@ -3914,8 +4175,8 @@ class _ProductDetailsScreenState extends State<ProductDetailsScreen> {
                       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(
                           content: Text('تمت إضافة المنتج إلى سلة المشتريات بنجاح 🛒')));
                     },
-                    icon: const Icon(Icons.add_shopping_cart, color: Color(0xFFE52521)),
-                    label: const Text('إضافة للسلة', style: TextStyle(color: Colors.white)),
+                    icon:  Icon(Icons.add_shopping_cart, color: HyAcademyPalette.accent),
+                    label:  Text('إضافة للسلة', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                   ),
                 ),
               ],
@@ -3956,13 +4217,13 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E28),
+        backgroundColor: HyAcademyPalette.card,
         title: const Text('حذف المقرر'),
         content: Text('هل أنت متأكد من حذف مقرر ($courseTitle) نهائياً؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تراجع')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
             onPressed: () async {
               await FirebaseFirestore.instance.collection('courses').doc(courseId).delete();
               if (!mounted || !ctx.mounted) return;
@@ -3986,28 +4247,28 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF14141C),
+          backgroundColor: HyAcademyPalette.surface,
           title: Text('تفعيل مادة: $courseTitle',
-              style: const TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+              style:  TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('السعر المطلوب: $coursePriceStr',
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                    style:  TextStyle(
+                        color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 12),
-                const Text('لشراء كود التفعيل الفوري، تواصل مع الإدارة عبر واتساب:',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                 Text('لشراء كود التفعيل الفوري، تواصل مع الإدارة عبر واتساب:',
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                    icon: const Icon(Icons.chat, color: Colors.white),
-                    label: const Text('شراء كود عبر الواتساب',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.success),
+                    icon:  Icon(Icons.chat, color: HyAcademyPalette.textPrimary),
+                    label:  Text('شراء كود عبر الواتساب',
+                        style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                     onPressed: () async {
                       const activeWhatsApp = '963967834966';
                       final university = (course['university'] ?? 'غير محددة').toString();
@@ -4035,9 +4296,9 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                         const SnackBar(content: Text('تم نسخ رقم الواتساب بنجاح')));
                   },
                   child: RichText(
-                    text: const TextSpan(
+                    text:  TextSpan(
                       style: TextStyle(
-                          color: Color(0xFFE52521),
+                          color: HyAcademyPalette.accent,
                           fontSize: 13,
                           decoration: TextDecoration.underline),
                       children: [
@@ -4049,9 +4310,9 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                     ),
                   ),
                 ),
-                const Divider(color: Colors.white24, height: 25),
-                const Text('أدخل كود التفعيل الذي استلمته من الإدارة:',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                 Divider(color: HyAcademyPalette.divider, height: 25),
+                 Text('أدخل كود التفعيل الذي استلمته من الإدارة:',
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: codeController,
@@ -4215,11 +4476,11 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+           Padding(
             padding: EdgeInsets.all(16.0),
             child: Text('اختر الجامعة السورية:',
                 style: TextStyle(
-                    color: Color(0xFFE52521), fontSize: 20, fontWeight: FontWeight.w900)),
+                    color: HyAcademyPalette.accent, fontSize: 20, fontWeight: FontWeight.w900)),
           ),
           Expanded(
             child: GridView.builder(
@@ -4238,10 +4499,10 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                   onTap: () => setState(() => selectedUni = uni),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF14141C),
+                      color: HyAcademyPalette.surface,
                       borderRadius: BorderRadius.circular(20),
                       border:
-                          Border.all(color: const Color(0xFFE52521).withValues(alpha: 0.6), width: 1.5),
+                          Border.all(color: HyAcademyPalette.accent.withValues(alpha: 0.6), width: 1.5),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4262,8 +4523,8 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                           padding: const EdgeInsets.all(8.0),
                           child: Text(
                             uni,
-                            style: const TextStyle(
-                                color: Colors.white, fontSize: 11, fontWeight: FontWeight.bold),
+                            style:  TextStyle(
+                                color: HyAcademyPalette.textPrimary, fontSize: 11, fontWeight: FontWeight.bold),
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -4285,13 +4546,13 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
       if (colleges.isEmpty) {
         return Column(children: [
           ListTile(
-            leading: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE52521)),
+            leading:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.accent),
             title: Text('كليات $selectedUni'),
             onTap: () => setState(() => selectedUni = null),
           ),
-          const Expanded(child: Center(child: Text(
+           Expanded(child: Center(child: Text(
             'لا توجد كليات مسجلة لهذه الجامعة حالياً. يمكن للأدمن إضافتها من إدارة الجامعات.',
-            textAlign: TextAlign.center, style: TextStyle(color: Colors.grey),
+            textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.textMuted),
           ))),
         ]);
       }
@@ -4303,13 +4564,13 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE52521)),
+                  icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.accent),
                   onPressed: () => setState(() => selectedUni = null),
                 ),
                 Expanded(
                   child: Text('كليات $selectedUni:',
-                      style: const TextStyle(
-                          color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      style:  TextStyle(
+                          color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
                 ),
               ],
             ),
@@ -4331,9 +4592,9 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                   onTap: () => setState(() => selectedCollege = college),
                   child: Container(
                     decoration: BoxDecoration(
-                      color: const Color(0xFF14141C),
+                      color: HyAcademyPalette.surface,
                       borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+                      border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
                     ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4354,8 +4615,8 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
                           padding: const EdgeInsets.all(8.0),
                           child: Text(
                             college,
-                            style: const TextStyle(
-                                color: Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+                            style:  TextStyle(
+                                color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 12),
                             textAlign: TextAlign.center,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
@@ -4379,13 +4640,13 @@ class _CoursesAcademyTabState extends State<CoursesAcademyTab> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE52521)),
+                icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.accent),
                 onPressed: () => setState(() => selectedCollege = null),
               ),
               Expanded(
                 child: Text('مقررات $selectedCollege ($selectedUni):',
-                    style: const TextStyle(
-                        color: Color(0xFFE52521), fontSize: 16, fontWeight: FontWeight.w900)),
+                    style:  TextStyle(
+                        color: HyAcademyPalette.accent, fontSize: 16, fontWeight: FontWeight.w900)),
               ),
             ],
           ),
@@ -4455,13 +4716,13 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
     await showDialog(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF1E1E28),
+        backgroundColor: HyAcademyPalette.card,
         title: const Text('حذف الدورة التدريبية'),
         content: Text('هل أنت متأكد من حذف دورة ($courseTitle) نهائياً؟'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('تراجع')),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
             onPressed: () async {
               await FirebaseFirestore.instance
                   .collection('training_courses')
@@ -4488,28 +4749,28 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
       context: context,
       builder: (context) {
         return AlertDialog(
-          backgroundColor: const Color(0xFF14141C),
+          backgroundColor: HyAcademyPalette.surface,
           title: Text('تفعيل دورة: $courseTitle',
-              style: const TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+              style:  TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
           content: SingleChildScrollView(
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text('السعر المطلوب: $coursePriceStr',
-                    style: const TextStyle(
-                        color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                    style:  TextStyle(
+                        color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
                 const SizedBox(height: 12),
-                const Text('لشراء كود التفعيل الفوري، تواصل مع الإدارة عبر واتساب:',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                 Text('لشراء كود التفعيل الفوري، تواصل مع الإدارة عبر واتساب:',
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: Colors.green),
-                    icon: const Icon(Icons.chat, color: Colors.white),
-                    label: const Text('شراء كود عبر الواتساب',
-                        style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.success),
+                    icon:  Icon(Icons.chat, color: HyAcademyPalette.textPrimary),
+                    label:  Text('شراء كود عبر الواتساب',
+                        style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                     onPressed: () async {
                       const activeWhatsApp = '963967834966';
                       final category = (course['category'] ?? 'دورات تدريبية').toString();
@@ -4537,9 +4798,9 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                         const SnackBar(content: Text('تم نسخ رقم الواتساب بنجاح')));
                   },
                   child: RichText(
-                    text: const TextSpan(
+                    text:  TextSpan(
                       style: TextStyle(
-                          color: Color(0xFFE52521),
+                          color: HyAcademyPalette.accent,
                           fontSize: 13,
                           decoration: TextDecoration.underline),
                       children: [
@@ -4552,9 +4813,9 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                     ),
                   ),
                 ),
-                const Divider(color: Colors.white24, height: 25),
-                const Text('أدخل كود التفعيل الذي استلمته من الإدارة:',
-                    style: TextStyle(color: Colors.white70, fontSize: 12)),
+                 Divider(color: HyAcademyPalette.divider, height: 25),
+                 Text('أدخل كود التفعيل الذي استلمته من الإدارة:',
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                 const SizedBox(height: 6),
                 TextField(
                   controller: codeController,
@@ -4719,27 +4980,27 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Padding(
+           Padding(
             padding: EdgeInsets.all(16.0),
             child: Text('اختر مجال الدورات التدريبية لسوق العمل:',
                 style: TextStyle(
-                    color: Color(0xFFE52521), fontSize: 19, fontWeight: FontWeight.w900)),
+                    color: HyAcademyPalette.accent, fontSize: 19, fontWeight: FontWeight.w900)),
           ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
             child: TextField(
               controller: _categorySearchController,
               onChanged: (value) => setState(() => _categorySearch = value),
-              style: const TextStyle(color: Colors.white),
+              style:  TextStyle(color: HyAcademyPalette.textPrimary),
               decoration: InputDecoration(
                 hintText: 'ابحث عن مجال: عمارة، ديكور، أسنان...',
-                prefixIcon: const Icon(Icons.search, color: Color(0xFFE52521)),
+                prefixIcon:  Icon(Icons.search, color: HyAcademyPalette.accent),
                 suffixIcon: _categorySearch.isEmpty ? null : IconButton(
-                  icon: const Icon(Icons.close, color: Colors.white70),
+                  icon:  Icon(Icons.close, color: HyAcademyPalette.textSecondary),
                   onPressed: () { _categorySearchController.clear(); setState(() => _categorySearch = ''); },
                 ),
                 filled: true,
-                fillColor: const Color(0xFF14141C),
+                fillColor: HyAcademyPalette.surface,
                 border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
               ),
             ),
@@ -4750,17 +5011,17 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(child: Text('تعذر جلب المجالات التدريبية: ${snapshot.error}',
-                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)));
+                      textAlign: TextAlign.center, style:  TextStyle(color: HyAcademyPalette.warning)));
                 }
                 if (!snapshot.hasData) {
-                  return const Center(
-                      child: CircularProgressIndicator(color: Color(0xFFE52521)));
+                  return  Center(
+                      child: CircularProgressIndicator(color: HyAcademyPalette.accent));
                 }
                 final catDocs = snapshot.data!.docs;
                 if (catDocs.isEmpty) {
-                  return const Center(
+                  return  Center(
                     child: Text('لا توجد مجالات تدريبية مضافة بعد',
-                        style: TextStyle(color: Colors.grey)),
+                        style: TextStyle(color: HyAcademyPalette.textMuted)),
                   );
                 }
                 final filteredCatDocs = catDocs.where((doc) {
@@ -4770,7 +5031,7 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                   );
                 }).toList();
                 if (filteredCatDocs.isEmpty) {
-                  return const Center(child: Text('لا توجد مجالات مطابقة للبحث', style: TextStyle(color: Colors.grey)));
+                  return  Center(child: Text('لا توجد مجالات مطابقة للبحث', style: TextStyle(color: HyAcademyPalette.textMuted)));
                 }
                 return GridView.builder(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -4788,10 +5049,10 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                       onTap: () => setState(() => selectedCategory = catName),
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14141C),
+                          color: HyAcademyPalette.surface,
                           borderRadius: BorderRadius.circular(20),
                           border: Border.all(
-                              color: const Color(0xFFE52521).withValues(alpha: 0.6), width: 1.5),
+                              color: HyAcademyPalette.accent.withValues(alpha: 0.6), width: 1.5),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4812,8 +5073,8 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                               padding: const EdgeInsets.all(8.0),
                               child: Text(
                                 catName,
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style:  TextStyle(
+                                    color: HyAcademyPalette.textPrimary,
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold),
                                 textAlign: TextAlign.center,
@@ -4844,13 +5105,13 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
             child: Row(
               children: [
                 IconButton(
-                  icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE52521)),
+                  icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.accent),
                   onPressed: () => setState(() => selectedCategory = null),
                 ),
                 Expanded(
                   child: Text('تخصصات $selectedCategory:',
-                      style: const TextStyle(
-                          color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      style:  TextStyle(
+                          color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
                 ),
               ],
             ),
@@ -4865,11 +5126,11 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
               builder: (context, snapshot) {
                 if (snapshot.hasError) {
                   return Center(child: Text('تعذر جلب التخصصات: ${snapshot.error}',
-                      textAlign: TextAlign.center, style: const TextStyle(color: Colors.orangeAccent)));
+                      textAlign: TextAlign.center, style:  TextStyle(color: HyAcademyPalette.warning)));
                 }
                 if (!snapshot.hasData) {
-                  return const Center(
-                      child: CircularProgressIndicator(color: Color(0xFFE52521)));
+                  return  Center(
+                      child: CircularProgressIndicator(color: HyAcademyPalette.accent));
                 }
                 List<String> subCats = [];
                 if (snapshot.data!.docs.isNotEmpty) {
@@ -4894,9 +5155,9 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                       onTap: () => setState(() => selectedSubCategory = sub),
                       child: Container(
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14141C),
+                          color: HyAcademyPalette.surface,
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+                          border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
                         ),
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -4917,8 +5178,8 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
                               padding: const EdgeInsets.all(8.0),
                               child: Text(
                                 sub,
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style:  TextStyle(
+                                    color: HyAcademyPalette.textPrimary,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 12),
                                 textAlign: TextAlign.center,
@@ -4947,13 +5208,13 @@ class _LaborMarketTrainingTabState extends State<LaborMarketTrainingTab> {
           child: Row(
             children: [
               IconButton(
-                icon: const Icon(Icons.arrow_back_rounded, color: Color(0xFFE52521)),
+                icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.accent),
                 onPressed: () => setState(() => selectedSubCategory = null),
               ),
               Expanded(
                 child: Text('دورات $selectedSubCategory ($selectedCategory):',
-                    style: const TextStyle(
-                        color: Color(0xFFE52521), fontSize: 16, fontWeight: FontWeight.w900)),
+                    style:  TextStyle(
+                        color: HyAcademyPalette.accent, fontSize: 16, fontWeight: FontWeight.w900)),
               ),
             ],
           ),
@@ -5002,26 +5263,26 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            const Icon(Icons.lock_rounded, color: Color(0xFFE52521), size: 64),
+             Icon(Icons.lock_rounded, color: HyAcademyPalette.accent, size: 64),
             const SizedBox(height: 16),
-            const Text(
+             Text(
               'تم إيقاف أو انتهاء صلاحية هذا الاشتراك',
               textAlign: TextAlign.center,
               style: TextStyle(
-                  color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold),
+                  color: HyAcademyPalette.textPrimary, fontSize: 18, fontWeight: FontWeight.bold),
             ),
             const SizedBox(height: 8),
-            const Text(
+             Text(
               'لم يعد بإمكانك الوصول إلى محتوى هذا المقرر. يرجى التواصل مع الإدارة لإعادة التفعيل.',
               textAlign: TextAlign.center,
-              style: TextStyle(color: Colors.white60, fontSize: 13),
+              style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 13),
             ),
             const SizedBox(height: 20),
             ElevatedButton.icon(
               style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFFE52521)),
-              icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-              label: const Text('العودة', style: TextStyle(color: Colors.white)),
+                  backgroundColor: HyAcademyPalette.accent),
+              icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.onAccent),
+              label:  Text('العودة', style: TextStyle(color: HyAcademyPalette.onAccent)),
               onPressed: () => Navigator.of(context).pop(),
             ),
           ],
@@ -5083,20 +5344,20 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
                       Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 12),
                         child: Card(
-                          color: const Color(0xFF14141C),
+                          color: HyAcademyPalette.surface,
                           child: ExpansionTile(
-                            leading: const Icon(Icons.info_outline, color: Color(0xFFE52521)),
-                            title: const Text('نبذة عن الكورس', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                            iconColor: const Color(0xFFE52521), collapsedIconColor: Colors.white70,
-                            children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: Align(alignment: Alignment.centerRight, child: Text(liveCourse['description'].toString(), style: const TextStyle(color: Colors.white70, height: 1.6))))],
+                            leading:  Icon(Icons.info_outline, color: HyAcademyPalette.accent),
+                            title:  Text('نبذة عن الكورس', style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
+                            iconColor: HyAcademyPalette.accent, collapsedIconColor: HyAcademyPalette.textSecondary,
+                            children: [Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 16), child: Align(alignment: Alignment.centerRight, child: Text(liveCourse['description'].toString(), style:  TextStyle(color: HyAcademyPalette.textSecondary, height: 1.6))))],
                           ),
                         ),
                       ),
-                    const Padding(
+                     Padding(
                       padding: EdgeInsets.all(16.0),
                       child: Text('قائمة المحاضرات والدروس الآمنة 📚',
                           style: TextStyle(
-                              color: Color(0xFFE52521),
+                              color: HyAcademyPalette.accent,
                               fontSize: 18,
                               fontWeight: FontWeight.w900)),
                     ),
@@ -5107,9 +5368,9 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
                           width: double.infinity,
                           child: ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                              backgroundColor: const Color(0xFF1E1E28),
+                              backgroundColor: HyAcademyPalette.card,
                             ),
-                            icon: const Icon(Icons.download_for_offline, color: Colors.redAccent),
+                            icon:  Icon(Icons.download_for_offline, color: HyAcademyPalette.error),
                             label: const Text('تنزيل ملف PDF الرئيسي للمقرر'),
                             onPressed: () => _downloadLectureDocument(
                               context,
@@ -5126,12 +5387,12 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
                           ),
                         ),
                       ),
-                    const Divider(color: Colors.white24, height: 20),
+                     Divider(color: HyAcademyPalette.divider, height: 20),
                     Expanded(
                       child: lectures.isEmpty
-                          ? const Center(
+                          ?  Center(
                               child: Text('لا توجد محاضرات مضافة لهذا المقرر بعد',
-                                  style: TextStyle(color: Colors.grey)))
+                                  style: TextStyle(color: HyAcademyPalette.textMuted)))
                           : ListView.builder(
                               padding: const EdgeInsets.all(12),
                               itemCount: lectures.length,
@@ -5141,30 +5402,30 @@ class _CoursePlayerScreenState extends State<CoursePlayerScreen> {
                                   margin: const EdgeInsets.symmetric(
                                       vertical: 6, horizontal: 4),
                                   decoration: BoxDecoration(
-                                      color: const Color(0xFF14141C),
+                                      color: HyAcademyPalette.surface,
                                       borderRadius: BorderRadius.circular(16),
                                       border: Border.all(
-                                          color: const Color(0xFF2E2E3A))),
+                                          color: HyAcademyPalette.surfaceVariant)),
                                   child: ListTile(
                                     leading: CircleAvatar(
                                         backgroundColor:
-                                            const Color(0xFFE52521),
+                                            HyAcademyPalette.accent,
                                         child: Text('${i + 1}',
-                                            style: const TextStyle(
-                                                color: Colors.white,
+                                            style:  TextStyle(
+                                                color: HyAcademyPalette.textPrimary,
                                                 fontWeight: FontWeight.bold))),
                                     title: Text(lec['title'] ?? 'المحاضرة ${i + 1}',
-                                        style: const TextStyle(
-                                            color: Colors.white,
+                                        style:  TextStyle(
+                                            color: HyAcademyPalette.textPrimary,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 15)),
-                                    subtitle: const Text(
+                                    subtitle:  Text(
                                         'اضغط للدخول إلى صفحة المحاضرة والفيديو وبنك الأسئلة 🎬',
                                         style: TextStyle(
-                                            color: Colors.grey, fontSize: 11)),
-                                    trailing: const Icon(
+                                            color: HyAcademyPalette.textMuted, fontSize: 11)),
+                                    trailing:  Icon(
                                         Icons.arrow_forward_ios_rounded,
-                                        color: Color(0xFFE52521),
+                                        color: HyAcademyPalette.accent,
                                         size: 16),
 onTap: () {
                                         Navigator.push(
@@ -5190,13 +5451,13 @@ onTap: () {
                     if (coursePdfs.isNotEmpty)
                       Container(
                         padding: const EdgeInsets.all(12),
-                        color: const Color(0xFF181820),
+                        color: HyAcademyPalette.surface,
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text('قائمة الملفات الإضافية وبنك الأسئلة العام:',
+                             Text('قائمة الملفات الإضافية وبنك الأسئلة العام:',
                                 style: TextStyle(
-                                    color: Colors.amberAccent,
+                                    color: HyAcademyPalette.accent,
                                     fontWeight: FontWeight.bold,
                                     fontSize: 14)),
                             const SizedBox(height: 6),
@@ -5209,13 +5470,13 @@ onTap: () {
                               return ListTile(
                                 leading: Icon(
                                   isQuestionBank ? Icons.quiz_rounded : Icons.picture_as_pdf,
-                                  color: isQuestionBank ? Colors.amberAccent : Colors.redAccent,
+                                  color: isQuestionBank ? HyAcademyPalette.accent : HyAcademyPalette.error,
                                 ),
                                 title: Text(fileName,
-                                    style: const TextStyle(color: Colors.white, fontSize: 13)),
+                                    style:  TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 13)),
                                 trailing: IconButton(
                                   tooltip: 'تنزيل مشفّر داخل التطبيق',
-                                  icon: const Icon(Icons.download_for_offline, color: Colors.greenAccent),
+                                  icon:  Icon(Icons.download_for_offline, color: HyAcademyPalette.success),
                                   onPressed: url.trim().isEmpty
                                       ? null
                                       : () => _downloadLectureDocument(
@@ -5313,28 +5574,28 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              const Icon(Icons.lock_rounded, color: Color(0xFFE52521), size: 56),
+               Icon(Icons.lock_rounded, color: HyAcademyPalette.accent, size: 56),
               const SizedBox(height: 16),
-              const Text(
+               Text(
                 'تم إيقاف أو انتهاء صلاحية هذا الاشتراك',
                 textAlign: TextAlign.center,
                 style: TextStyle(
-                    color: Colors.white,
+                    color: HyAcademyPalette.textPrimary,
                     fontSize: 17,
                     fontWeight: FontWeight.bold),
               ),
               const SizedBox(height: 8),
-              const Text(
+               Text(
                 'لم يعد بإمكانك الوصول إلى محتوى هذه المحاضرة. يرجى التواصل مع الإدارة لإعادة التفعيل.',
                 textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white60, fontSize: 13),
+                style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 13),
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 style: ElevatedButton.styleFrom(
-                    backgroundColor: const Color(0xFFE52521)),
-                icon: const Icon(Icons.arrow_back_rounded, color: Colors.white),
-                label: const Text('العودة', style: TextStyle(color: Colors.white)),
+                    backgroundColor: HyAcademyPalette.accent),
+                icon:  Icon(Icons.arrow_back_rounded, color: HyAcademyPalette.onAccent),
+                label:  Text('العودة', style: TextStyle(color: HyAcademyPalette.onAccent)),
                 onPressed: () => Navigator.of(context).pop(),
               ),
             ],
@@ -5421,18 +5682,18 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             SizedBox(
               height: 280,
               child: videoGuid.isEmpty || courseId.isEmpty
-                  ? const ColoredBox(
-                      color: Colors.black,
+                  ?  ColoredBox(
+                      color: HyAcademyPalette.mediaBackdrop,
                       child: Center(child: Text('لم يتم رفع فيديو لهذه المحاضرة بعد',
-                          textAlign: TextAlign.center, style: TextStyle(color: Colors.white70))),
+                          textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.ivory))),
                     )
                   : BunnyCourseVideoPlayer(section: mediaSection, courseId: courseId, courseTitle: (course['title'] ?? widget.course['title'] ?? '').toString(), videoGuid: videoGuid, title: title, userUid: widget.userUid, isAdmin: widget.isAdmin),
             ),
             if (mediaSection == 'training') ...[
               const SizedBox(height: 8),
-              const Text('ننصح بتنزيل المحاضرات مسبقاً لمشاهدتها دون إنترنت عند الحاجة.',
+               Text('ننصح بتنزيل المحاضرات مسبقاً لمشاهدتها دون إنترنت عند الحاجة.',
                   textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                  style: TextStyle(color: HyAcademyPalette.accent, fontSize: 12)),
             ],
             const SizedBox(height: 16),
             Row(
@@ -5441,20 +5702,20 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor:
-                        currentIndex > 0 ? const Color(0xFF1E1E28) : Colors.grey.shade800,
+                        currentIndex > 0 ? HyAcademyPalette.card : HyAcademyPalette.surfaceVariant,
                   ),
                   onPressed: currentIndex > 0 ? () => setState(() => currentIndex--) : null,
                   icon: const Icon(Icons.arrow_forward_rounded, size: 16),
                   label: const Text('المحاضرة السابقة', style: TextStyle(fontSize: 12)),
                 ),
                 Text('محاضرة ${currentIndex + 1} من ${lectures.length}',
-                    style: const TextStyle(
-                        color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                    style:  TextStyle(
+                        color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                 ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
                     backgroundColor: currentIndex < lectures.length - 1
-                        ? const Color(0xFF1E1E28)
-                        : Colors.grey.shade800,
+                        ? HyAcademyPalette.card
+                        : HyAcademyPalette.surfaceVariant,
                   ),
                   onPressed: currentIndex < lectures.length - 1
                       ? () => setState(() => currentIndex++)
@@ -5464,27 +5725,27 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                 ),
               ],
             ),
-            const Divider(color: Colors.white24, height: 35),
-            const Text('مستلزمات المحاضرة والامتحانات 📚',
+             Divider(color: HyAcademyPalette.divider, height: 35),
+             Text('مستلزمات المحاضرة والامتحانات 📚',
                 style: TextStyle(
-                    color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                    color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
             const SizedBox(height: 12),
             Card(
-              color: const Color(0xFF14141C),
+              color: HyAcademyPalette.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: ListTile(
-                leading: const Icon(Icons.picture_as_pdf_rounded, color: Colors.redAccent, size: 32),
-                title: const Text('ملف PDF للمحاضرة',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                leading:  Icon(Icons.picture_as_pdf_rounded, color: HyAcademyPalette.error, size: 32),
+                title:  Text('ملف PDF للمحاضرة',
+                    style: TextStyle(color: HyAcademyPalette.ivory, fontWeight: FontWeight.bold)),
                 subtitle: Text(
                   pdfUrl.isNotEmpty
                       ? 'نزّله ليعمل دون إنترنت — يفتح داخل التطبيق فقط'
                       : 'غير متوفر حالياً',
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
+                  style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
                 ),
                 trailing: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: pdfUrl.isNotEmpty ? Colors.green : Colors.grey,
+                    backgroundColor: pdfUrl.isNotEmpty ? HyAcademyPalette.success : HyAcademyPalette.textMuted,
                   ),
                   onPressed: pdfUrl.isEmpty
                       ? null
@@ -5507,21 +5768,21 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             ),
             const SizedBox(height: 12),
             Card(
-              color: const Color(0xFF14141C),
+              color: HyAcademyPalette.surface,
               shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
               child: ListTile(
-                leading: const Icon(Icons.quiz_rounded, color: Colors.amberAccent, size: 32),
-                title: const Text('بنك الأسئلة ونماذج الامتحانات 📝',
-                    style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                leading:  Icon(Icons.quiz_rounded, color: HyAcademyPalette.accent, size: 32),
+                title:  Text('بنك الأسئلة ونماذج الامتحانات 📝',
+                    style: TextStyle(color: HyAcademyPalette.ivory, fontWeight: FontWeight.bold)),
                 subtitle: Text(
                   questionBankUrl.isNotEmpty
                       ? 'نزّله ليعمل دون إنترنت — يفتح داخل التطبيق فقط'
                       : 'غير متوفر حالياً',
-                  style: const TextStyle(color: Colors.grey, fontSize: 11),
+                  style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
                 ),
                 trailing: ElevatedButton.icon(
                   style: ElevatedButton.styleFrom(
-                    backgroundColor: questionBankUrl.isNotEmpty ? Colors.amber.shade800 : Colors.grey,
+                    backgroundColor: questionBankUrl.isNotEmpty ? HyAcademyPalette.mutedGold : HyAcademyPalette.textMuted,
                   ),
                   onPressed: questionBankUrl.isEmpty
                       ? null
@@ -5638,21 +5899,21 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
     final controller = _controller;
     if (_loading) {
       return const ColoredBox(
-        color: Colors.black,
+        color: HyAcademyPalette.mediaBackdrop,
         child: Center(child: CircularProgressIndicator()),
       );
     }
     if (_error != null || controller == null || !controller.value.isInitialized) {
       return ColoredBox(
-        color: Colors.black,
+        color: HyAcademyPalette.mediaBackdrop,
         child: Center(
-          child: Text(_error ?? 'الفيديو غير متاح', style: const TextStyle(color: Colors.white)),
+          child: Text(_error ?? 'الفيديو غير متاح', style:  TextStyle(color: HyAcademyPalette.ivory)),
         ),
       );
     }
 
     return ColoredBox(
-      color: Colors.black,
+      color: HyAcademyPalette.mediaBackdrop,
       child: Column(
         children: [
           Expanded(
@@ -5678,25 +5939,25 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
                     IconButton(
                       tooltip: 'رجوع 10 ثوانٍ',
                       onPressed: () => _seekBy(controller, value.position, -10),
-                      icon: const Icon(Icons.replay_10, color: Colors.white),
+                      icon:  Icon(Icons.replay_10, color: HyAcademyPalette.ivory),
                     ),
                     IconButton(
                       onPressed: () => value.isPlaying ? controller.pause() : controller.play(),
                       icon: Icon(
                         value.isPlaying ? Icons.pause_circle : Icons.play_circle,
-                        color: Colors.white,
+                        color: HyAcademyPalette.ivory,
                         size: 34,
                       ),
                     ),
                     IconButton(
                       tooltip: 'تقديم 10 ثوانٍ',
                       onPressed: () => _seekBy(controller, value.position, 10),
-                      icon: const Icon(Icons.forward_10, color: Colors.white),
+                      icon:  Icon(Icons.forward_10, color: HyAcademyPalette.ivory),
                     ),
                     IconButton(
                       tooltip: 'ملء الشاشة والوضع الأفقي',
                       onPressed: _openFullscreen,
-                      icon: const Icon(Icons.fullscreen, color: Colors.white, size: 28),
+                      icon:  Icon(Icons.fullscreen, color: HyAcademyPalette.ivory, size: 28),
                     ),
                   ],
                 ),
@@ -5741,7 +6002,7 @@ class _BunnyFullscreenPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: Colors.black,
+      backgroundColor: HyAcademyPalette.mediaBackdrop,
       body: SafeArea(
         child: ValueListenableBuilder<VideoPlayerValue>(
           valueListenable: controller,
@@ -5752,20 +6013,20 @@ class _BunnyFullscreenPage extends StatelessWidget {
                   IconButton(
                     tooltip: 'عودة للوضع العمودي',
                     onPressed: () => _returnPortrait(context),
-                    icon: const Icon(Icons.stay_current_portrait, color: Colors.white),
+                    icon:  Icon(Icons.stay_current_portrait, color: HyAcademyPalette.ivory),
                   ),
                   Expanded(
                     child: Text(
                       title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      style:  TextStyle(color: HyAcademyPalette.ivory, fontWeight: FontWeight.bold),
                     ),
                   ),
                   TextButton.icon(
                     onPressed: () => _returnPortrait(context),
-                    icon: const Icon(Icons.screen_rotation, color: Colors.white),
-                    label: const Text('عودة للوضع العمودي', style: TextStyle(color: Colors.white)),
+                    icon:  Icon(Icons.screen_rotation, color: HyAcademyPalette.ivory),
+                    label:  Text('عودة للوضع العمودي', style: TextStyle(color: HyAcademyPalette.ivory)),
                   ),
                 ],
               ),
@@ -5793,13 +6054,13 @@ class _BunnyFullscreenPage extends StatelessWidget {
                       final target = value.position - const Duration(seconds: 10);
                       controller.seekTo(target < Duration.zero ? Duration.zero : target);
                     },
-                    icon: const Icon(Icons.replay_10, color: Colors.white, size: 34),
+                    icon:  Icon(Icons.replay_10, color: HyAcademyPalette.ivory, size: 34),
                   ),
                   IconButton(
                     onPressed: () => value.isPlaying ? controller.pause() : controller.play(),
                     icon: Icon(
                       value.isPlaying ? Icons.pause_circle : Icons.play_circle,
-                      color: Colors.white,
+                      color: HyAcademyPalette.ivory,
                       size: 42,
                     ),
                   ),
@@ -5812,7 +6073,7 @@ class _BunnyFullscreenPage extends StatelessWidget {
                       }
                       controller.seekTo(target);
                     },
-                    icon: const Icon(Icons.forward_10, color: Colors.white, size: 34),
+                    icon:  Icon(Icons.forward_10, color: HyAcademyPalette.ivory, size: 34),
                   ),
                 ],
               ),
@@ -6073,21 +6334,21 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
                 final videos = group['videos'] as List<Map<String, dynamic>>;
                 final isTraining = group['section'] == 'training';
                 return Card(
-                  color: const Color(0xFF14141C),
+                  color: HyAcademyPalette.surface,
                   child: ListTile(
                     leading: Icon(
                       isTraining ? Icons.workspace_premium : Icons.school,
-                      color: const Color(0xFFE5B84B),
+                      color: HyAcademyPalette.accent,
                     ),
                     title: Text(
                       group['courseTitle'].toString(),
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      style:  TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
                       '${isTraining ? 'الدورات التدريبية' : 'الكورسات الجامعية'} • ${videos.length} فيديو',
-                      style: const TextStyle(color: Colors.white60),
+                      style:  TextStyle(color: HyAcademyPalette.textSecondary),
                     ),
-                    trailing: const Icon(Icons.chevron_left, color: Colors.white70),
+                    trailing:  Icon(Icons.chevron_left, color: HyAcademyPalette.textSecondary),
                     onTap: () => Navigator.push(
                       context,
                       MaterialPageRoute(
@@ -6147,29 +6408,29 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
                     ? '${(size / (1024 * 1024)).toStringAsFixed(1)} MB'
                     : '${(size / 1024).toStringAsFixed(0)} KB';
                 return Card(
-                  color: const Color(0xFF14141C),
+                  color: HyAcademyPalette.surface,
                   child: ListTile(
                     leading: Icon(
                       questionBank ? Icons.quiz_rounded : Icons.picture_as_pdf_rounded,
-                      color: questionBank ? Colors.amberAccent : Colors.redAccent,
+                      color: questionBank ? HyAcademyPalette.accent : HyAcademyPalette.error,
                       size: 30,
                     ),
                     title: Text(
                       (item['fileName'] ?? 'ملف PDF').toString(),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      style:  TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold),
                     ),
                     subtitle: Text(
                       '${item['courseTitle'] ?? 'ملفات قديمة'} • $sizeLabel • محفوظ مشفّراً',
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white60, fontSize: 11),
+                      style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11),
                     ),
                     trailing: IconButton(
                       tooltip: 'حذف من الجهاز',
                       onPressed: () => _deleteDocument(item, category),
-                      icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                      icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
                     ),
                     onTap: () => _openDocument(item),
                   ),
@@ -6301,10 +6562,10 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   Widget build(BuildContext context) => Scaffold(
         appBar: AppBar(
           title: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis),
-          actions: const [
+          actions:  [
             Padding(
               padding: EdgeInsets.symmetric(horizontal: 12),
-              child: Icon(Icons.lock_outline, color: Colors.greenAccent),
+              child: Icon(Icons.lock_outline, color: HyAcademyPalette.success),
             ),
           ],
         ),
@@ -6339,7 +6600,7 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
                         return Center(child: Text('تعذر تحميل الصفحة: ${pageSnapshot.error}'));
                       }
                       return Container(
-                        color: const Color(0xFF303030),
+                        color: HyAcademyPalette.surfaceVariant,
                         alignment: Alignment.center,
                         child: InteractiveViewer(
                           minScale: 1,
@@ -6450,12 +6711,12 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
           itemBuilder: (context, index) {
             final item = widget.videos[index];
             return ListTile(
-              leading: const Icon(Icons.play_circle_outline, color: Color(0xFFE52521)),
+              leading:  Icon(Icons.play_circle_outline, color: HyAcademyPalette.accent),
               title: Text((item['title'] ?? 'فيديو').toString()),
               subtitle: const Text('محفوظ داخل التطبيق بتشفير'),
               trailing: IconButton(
                 tooltip: 'حذف التنزيل',
-                icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
                 onPressed: () => _deleteVideo(item),
               ),
               onTap: () => _openVideo(item),
@@ -6500,7 +6761,7 @@ class _OfflineVideoPageState extends State<_OfflineVideoPage> {
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: Text(widget.title)),
-    backgroundColor: Colors.black,
+    backgroundColor: HyAcademyPalette.mediaBackdrop,
     body: Center(
       child: _controller.value.isInitialized
         ? AspectRatio(
@@ -6516,7 +6777,7 @@ class _OfflineVideoPageState extends State<_OfflineVideoPage> {
                   }
                   setState(() {});
                 },
-                icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow, color: Colors.white, size: 38),
+                icon: Icon(_controller.value.isPlaying ? Icons.pause : Icons.play_arrow, color: HyAcademyPalette.ivory, size: 38),
               ),
             ]),
           )
@@ -6627,12 +6888,12 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
           future: _loadMore(),
           builder: (context, snapshot) {
             if (snapshot.connectionState == ConnectionState.waiting) {
-              return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+              return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
             }
             if (_items.isEmpty) {
-              return const Center(
+              return  Center(
                   child: Text('لا توجد منتجات أو عروض مضافة بعد',
-                      style: TextStyle(color: Colors.grey)));
+                      style: TextStyle(color: HyAcademyPalette.textMuted)));
             }
             return const SizedBox.shrink();
           },
@@ -6655,18 +6916,18 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
               child: Padding(
                 padding: const EdgeInsets.all(16),
                 child: _isLoading
-                    ? const CircularProgressIndicator(color: Color(0xFFE52521))
+                    ?  CircularProgressIndicator(color: HyAcademyPalette.accent)
                     : _hasMore
                         ? ElevatedButton.icon(
                             style: ElevatedButton.styleFrom(
-                                backgroundColor: const Color(0xFFE52521)),
-                            icon: const Icon(Icons.download_rounded, color: Colors.white),
-                            label: const Text('تحميل المزيد',
-                                style: TextStyle(color: Colors.white)),
+                                backgroundColor: HyAcademyPalette.accent),
+                            icon:  Icon(Icons.download_rounded, color: HyAcademyPalette.onAccent),
+                            label:  Text('تحميل المزيد',
+                                style: TextStyle(color: HyAcademyPalette.onAccent)),
                             onPressed: _loadMore,
                           )
-                        : const Text('لا توجد عناصر إضافية',
-                            style: TextStyle(color: Colors.grey)),
+                        :  Text('لا توجد عناصر إضافية',
+                            style: TextStyle(color: HyAcademyPalette.textMuted)),
               ),
             );
           }
@@ -6696,16 +6957,16 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                   colors: widget.isDark
-                      ? const [Color(0xFF242735), Color(0xFF171A23)]
-                      : const [Color(0xFFFFFFFF), Color(0xFFF2F4F9)],
+                      ?  [HyAcademyPalette.card, HyAcademyPalette.surfaceVariant]
+                      :  [HyAcademyPalette.field, HyAcademyPalette.card],
                 ),
                 borderRadius: BorderRadius.circular(16),
                 border: Border.all(
-                  color: widget.isDark ? const Color(0xFF3A4050) : const Color(0xFFDDE1EA),
+                  color: widget.isDark ? HyAcademyPalette.border : HyAcademyPalette.border,
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: widget.isDark ? 0.16 : 0.05),
+                    color: HyAcademyPalette.shadow,
                     blurRadius: 12,
                     offset: const Offset(0, 5),
                   ),
@@ -6727,9 +6988,9 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                             memCacheWidth: 300,
                             memCacheHeight: 300,
                             errorWidget: (context, url, error) => Container(
-                              color: Colors.grey.shade900,
-                              child: const Center(
-                                  child: Icon(Icons.broken_image, color: Colors.grey)),
+                              color: HyAcademyPalette.surface,
+                              child:  Center(
+                                  child: Icon(Icons.broken_image, color: HyAcademyPalette.textMuted)),
                             ),
                           ),
                         ),
@@ -6741,13 +7002,13 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                               padding:
                                   const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                               decoration: BoxDecoration(
-                                color: Colors.red,
+                                color: HyAcademyPalette.error,
                                 borderRadius: BorderRadius.circular(8),
                               ),
                               child: Text(
                                 discountBadge,
-                                style: const TextStyle(
-                                    color: Colors.white,
+                                style:  TextStyle(
+                                    color: HyAcademyPalette.textPrimary,
                                     fontSize: 10,
                                     fontWeight: FontWeight.bold),
                               ),
@@ -6767,13 +7028,13 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                               });
                             },
                             child: CircleAvatar(
-                              backgroundColor: Colors.black54,
+                              backgroundColor: HyAcademyPalette.imageBadge,
                               radius: 14,
                               child: Icon(
                                 isFav
                                     ? Icons.favorite_rounded
                                     : Icons.favorite_border_rounded,
-                                color: Colors.redAccent,
+                                color: HyAcademyPalette.error,
                                 size: 16,
                               ),
                             ),
@@ -6795,16 +7056,16 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                           decoration: BoxDecoration(
-                            color: const Color(0x22E52521),
+                            color: HyAcademyPalette.accent.withValues(alpha: 0.13),
                             borderRadius: BorderRadius.circular(9),
-                            border: Border.all(color: const Color(0x44E52521)),
+                            border: Border.all(color: HyAcademyPalette.accent.withValues(alpha: 0.27)),
                           ),
                           child: Text(
                             p['price'] ?? '',
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Color(0xFFFF655E),
+                            style:  TextStyle(
+                              color: HyAcademyPalette.accent,
                               fontWeight: FontWeight.w900,
                               fontSize: 12,
                               height: 1.2,
@@ -6819,7 +7080,7 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                                 height: 32,
                                 child: ElevatedButton(
                                   style: ElevatedButton.styleFrom(
-                                    backgroundColor: Colors.green,
+                                    backgroundColor: HyAcademyPalette.success,
                                     shape: RoundedRectangleBorder(
                                         borderRadius: BorderRadius.circular(8)),
                                   ),
@@ -6837,10 +7098,10 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                                       ),
                                     );
                                   },
-                                  child: const Text('طلب',
+                                  child:  Text('طلب',
                                       style: TextStyle(
                                           fontSize: 12,
-                                          color: Colors.white,
+                                          color: HyAcademyPalette.textPrimary,
                                           fontWeight: FontWeight.bold)),
                                 ),
                               ),
@@ -6849,8 +7110,8 @@ class _PaginatedStoreGridState extends State<_PaginatedStoreGrid> {
                             IconButton(
                               constraints: const BoxConstraints(),
                               padding: EdgeInsets.zero,
-                              icon: const Icon(Icons.add_shopping_cart_rounded,
-                                  color: Color(0xFFE52521), size: 20),
+                              icon:  Icon(Icons.add_shopping_cart_rounded,
+                                  color: HyAcademyPalette.accent, size: 20),
                               onPressed: () {
                                 globalCart.add({
                                   'title': p['title'],
@@ -6999,17 +7260,17 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
   Widget build(BuildContext context) {
     if (_items.isEmpty) {
       if (_isLoading) {
-        return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+        return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
       }
       if (_loadError != null) {
         return Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.cloud_off, color: Colors.orangeAccent, size: 38),
+               Icon(Icons.cloud_off, color: HyAcademyPalette.warning, size: 38),
               const SizedBox(height: 10),
-              const Text('تعذر جلب المقررات. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.',
-                  textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+               Text('تعذر جلب المقررات. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.',
+                  textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.textSecondary)),
               const SizedBox(height: 10),
               ElevatedButton.icon(onPressed: _loadMore,
                   icon: const Icon(Icons.refresh), label: const Text('إعادة المحاولة')),
@@ -7019,8 +7280,8 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
       }
       return Center(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          const Text('لا توجد مقررات منشورة لهذه الكلية حالياً.',
-              style: TextStyle(color: Colors.grey)),
+           Text('لا توجد مقررات منشورة لهذه الكلية حالياً.',
+              style: TextStyle(color: HyAcademyPalette.textMuted)),
           if (_hasMore) TextButton(onPressed: _loadMore, child: const Text('تحديث')),
         ]),
       );
@@ -7037,18 +7298,18 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
           return Center(child: Padding(
             padding: const EdgeInsets.all(16),
             child: _isLoading
-                ? const CircularProgressIndicator(color: Color(0xFFE52521))
+                ?  CircularProgressIndicator(color: HyAcademyPalette.accent)
                 : _loadError != null
                     ? TextButton.icon(onPressed: _loadMore,
                         icon: const Icon(Icons.refresh), label: const Text('فشل التحميل — أعد المحاولة'))
                     : _hasMore
                         ? ElevatedButton.icon(
-                            style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
-                            icon: const Icon(Icons.download_rounded, color: Colors.white),
-                            label: const Text('تحميل المزيد', style: TextStyle(color: Colors.white)),
+                            style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
+                            icon:  Icon(Icons.download_rounded, color: HyAcademyPalette.onAccent),
+                            label:  Text('تحميل المزيد', style: TextStyle(color: HyAcademyPalette.onAccent)),
                             onPressed: _loadMore,
                           )
-                        : const Text('لا توجد عناصر إضافية', style: TextStyle(color: Colors.grey)),
+                        :  Text('لا توجد عناصر إضافية', style: TextStyle(color: HyAcademyPalette.textMuted)),
           ));
         }
 
@@ -7069,27 +7330,27 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
           },
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF14141C), borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isUnlocked ? Colors.green : const Color(0xFFE52521), width: 1.5),
+              color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(20),
+              border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5),
             ),
             padding: const EdgeInsets.all(10),
             child: Stack(children: [
               Column(mainAxisAlignment: MainAxisAlignment.center, children: [
                 Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                    color: isUnlocked ? Colors.green : const Color(0xFFE52521), size: 48),
+                    color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 48),
                 const SizedBox(height: 8),
                 Text(course['title']?.toString() ?? 'مقرر',
-                    style: const TextStyle(color: Colors.white, fontSize: 13, fontWeight: FontWeight.bold),
+                    style:  TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 13, fontWeight: FontWeight.bold),
                     textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
                 const SizedBox(height: 4),
                 Text(course['price']?.toString() ?? '',
-                    style: const TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.w900, fontSize: 12)),
+                    style:  TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.w900, fontSize: 12)),
               ]),
               if (!isUnlocked) Positioned.fill(child: Container(
-                decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.5), borderRadius: BorderRadius.circular(20)),
-                child: const Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.lock_rounded, color: Colors.white54, size: 32),
-                  SizedBox(height: 4), Text('مقرر مقفل', style: TextStyle(color: Colors.white54, fontSize: 11)),
+                decoration: BoxDecoration(color: HyAcademyPalette.scrim, borderRadius: BorderRadius.circular(20)),
+                child:  Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
+                  Icon(Icons.lock_rounded, color: HyAcademyPalette.textMuted, size: 32),
+                  SizedBox(height: 4), Text('مقرر مقفل', style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                 ])),
               )),
             ]),
@@ -7205,22 +7466,22 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
   @override
   Widget build(BuildContext context) {
     if (_items.isEmpty) {
-      if (_isLoading) return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+      if (_isLoading) return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
       if (_loadError != null) {
         return Center(child: Padding(
           padding: const EdgeInsets.all(24),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off, color: Colors.orangeAccent, size: 38),
+             Icon(Icons.cloud_off, color: HyAcademyPalette.warning, size: 38),
             const SizedBox(height: 10),
-            const Text('تعذر جلب الدورات التدريبية. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.',
-                textAlign: TextAlign.center, style: TextStyle(color: Colors.white70)),
+             Text('تعذر جلب الدورات التدريبية. تحقق من الاتصال والصلاحيات ثم أعد المحاولة.',
+                textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.textSecondary)),
             const SizedBox(height: 10),
             ElevatedButton.icon(onPressed: _loadMore, icon: const Icon(Icons.refresh), label: const Text('إعادة المحاولة')),
           ]),
         ));
       }
-      return const Center(child: Text('لا توجد دورات تدريبية منشورة لهذا التخصص حالياً.',
-          style: TextStyle(color: Colors.grey)));
+      return  Center(child: Text('لا توجد دورات تدريبية منشورة لهذا التخصص حالياً.',
+          style: TextStyle(color: HyAcademyPalette.textMuted)));
     }
 
     final query = _searchQuery.trim().toLowerCase();
@@ -7239,16 +7500,16 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
           child: TextField(
             controller: _searchController,
             onChanged: (value) => setState(() => _searchQuery = value),
-            style: const TextStyle(color: Colors.white),
+            style:  TextStyle(color: HyAcademyPalette.textPrimary),
             decoration: InputDecoration(
               hintText: 'ابحث عن دورة تدريبية أو تخصص...',
-              prefixIcon: const Icon(Icons.search, color: Color(0xFFE52521)),
+              prefixIcon:  Icon(Icons.search, color: HyAcademyPalette.accent),
               suffixIcon: _searchQuery.isEmpty ? null : IconButton(
-                icon: const Icon(Icons.close, color: Colors.white70),
+                icon:  Icon(Icons.close, color: HyAcademyPalette.textSecondary),
                 onPressed: () { _searchController.clear(); setState(() => _searchQuery = ''); },
               ),
               filled: true,
-              fillColor: const Color(0xFF14141C),
+              fillColor: HyAcademyPalette.surface,
               border: OutlineInputBorder(borderRadius: BorderRadius.circular(14)),
             ),
           ),
@@ -7257,8 +7518,8 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
           child: filteredItems.isEmpty && _items.isNotEmpty
               ? Center(
                   child: Column(mainAxisSize: MainAxisSize.min, children: [
-                    const Text('لا توجد نتائج مطابقة ضمن الدورات المحمّلة.',
-                      style: TextStyle(color: Colors.white70), textAlign: TextAlign.center),
+                     Text('لا توجد نتائج مطابقة ضمن الدورات المحمّلة.',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary), textAlign: TextAlign.center),
                     if (_hasMore) TextButton.icon(
                       onPressed: _isLoading ? null : _loadMore,
                       icon: const Icon(Icons.download), label: const Text('تحميل المزيد للبحث فيها'),
@@ -7274,15 +7535,15 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
       itemBuilder: (context, index) {
         if (index == filteredItems.length) {
           return Center(child: _isLoading
-              ? const CircularProgressIndicator(color: Color(0xFFE52521))
+              ?  CircularProgressIndicator(color: HyAcademyPalette.accent)
               : _loadError != null
                   ? TextButton.icon(onPressed: _loadMore, icon: const Icon(Icons.refresh), label: const Text('فشل التحميل — أعد المحاولة'))
                   : _hasMore
                       ? ElevatedButton.icon(onPressed: _loadMore,
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
-                          icon: const Icon(Icons.download_rounded, color: Colors.white),
-                          label: const Text('تحميل المزيد', style: TextStyle(color: Colors.white)))
-                      : const Text('لا توجد عناصر إضافية', style: TextStyle(color: Colors.grey)));
+                          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
+                          icon:  Icon(Icons.download_rounded, color: HyAcademyPalette.onAccent),
+                          label:  Text('تحميل المزيد', style: TextStyle(color: HyAcademyPalette.onAccent)))
+                      :  Text('لا توجد عناصر إضافية', style: TextStyle(color: HyAcademyPalette.textMuted)));
         }
 
         final course = filteredItems[index];
@@ -7302,24 +7563,24 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
             }
           },
           child: Container(
-            decoration: BoxDecoration(color: const Color(0xFF14141C), borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: isUnlocked ? Colors.green : const Color(0xFFE52521), width: 1.5)),
+            decoration: BoxDecoration(color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5)),
             padding: const EdgeInsets.all(10),
             child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
               if (imageUrl.isNotEmpty)
                 ClipRRect(borderRadius: BorderRadius.circular(12), child: CachedNetworkImage(
                   imageUrl: imageUrl, height: 65, width: double.infinity, fit: BoxFit.cover,
                   errorWidget: (_, __, ___) => Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                      color: isUnlocked ? Colors.green : const Color(0xFFE52521), size: 30),
+                      color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
                 ))
               else Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                  color: isUnlocked ? Colors.green : const Color(0xFFE52521), size: 30),
+                  color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
               const SizedBox(height: 8),
-              Text(course['title']?.toString() ?? '', style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: Colors.white),
+              Text(course['title']?.toString() ?? '', style:  TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary),
                   textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
               Text(isUnlocked ? 'مفعلة (صالح 4 أشهر) ✅' : (course['price'] ?? '${course['priceNum'] ?? 25000} ل.س').toString(),
-                  style: TextStyle(color: isUnlocked ? Colors.green : Colors.grey, fontSize: 10, fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.textMuted, fontSize: 10, fontWeight: FontWeight.bold)),
             ]),
           ),
         );
@@ -7366,19 +7627,19 @@ class _AdminDashboardState extends State<AdminDashboard> {
           future: upload,
           builder: (ctx, snapshot) {
             if (snapshot.hasError) { return AlertDialog(
-              backgroundColor: const Color(0xFF14141C), title: const Text('فشل رفع الفيديو', style: TextStyle(color: Colors.white)),
-              content: Text('${snapshot.error}', style: const TextStyle(color: Colors.white70)),
+              backgroundColor: HyAcademyPalette.surface, title:  Text('فشل رفع الفيديو', style: TextStyle(color: HyAcademyPalette.textPrimary)),
+              content: Text('${snapshot.error}', style:  TextStyle(color: HyAcademyPalette.textSecondary)),
               actions: [TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('إغلاق'))]); }
             if (snapshot.hasData) { return AlertDialog(
-              backgroundColor: const Color(0xFF14141C), title: const Text('اكتمل الرفع', style: TextStyle(color: Colors.white)),
-              content: const Text('تم رفع الفيديو وحفظ بياناته في سجل Bunny. احفظ الكورس لنشر videoGuid داخل المحاضرة.', style: TextStyle(color: Colors.white70)),
+              backgroundColor: HyAcademyPalette.surface, title:  Text('اكتمل الرفع', style: TextStyle(color: HyAcademyPalette.textPrimary)),
+              content:  Text('تم رفع الفيديو وحفظ بياناته في سجل Bunny. احفظ الكورس لنشر videoGuid داخل المحاضرة.', style: TextStyle(color: HyAcademyPalette.textSecondary)),
               actions: [TextButton(onPressed: () => Navigator.pop(dialogContext, snapshot.data), child: const Text('تم'))]); }
             return AlertDialog(
-              backgroundColor: const Color(0xFF14141C), title: const Text('جاري رفع الفيديو إلى Bunny', style: TextStyle(color: Colors.white)),
+              backgroundColor: HyAcademyPalette.surface, title:  Text('جاري رفع الفيديو إلى Bunny', style: TextStyle(color: HyAcademyPalette.textPrimary)),
               content: ValueListenableBuilder<double>(valueListenable: progress, builder: (_, value, __) => Column(mainAxisSize: MainAxisSize.min, children: [
                 LinearProgressIndicator(value: value > 0 ? value : null), const SizedBox(height: 10),
-                Text('${(value * 100).toStringAsFixed(0)}%', style: const TextStyle(color: Colors.white)),
-                Text(picked.files.single.name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Colors.white54, fontSize: 11)),
+                Text('${(value * 100).toStringAsFixed(0)}%', style:  TextStyle(color: HyAcademyPalette.textPrimary)),
+                Text(picked.files.single.name, maxLines: 1, overflow: TextOverflow.ellipsis, style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
               ])));
           }),
       );
@@ -7396,9 +7657,9 @@ class _AdminDashboardState extends State<AdminDashboard> {
     final guid = controller.text.trim();
     if (guid.isEmpty) return;
     final confirmed = await showDialog<bool>(context: context, builder: (ctx) => AlertDialog(
-      backgroundColor: const Color(0xFF14141C), title: const Text('حذف الفيديو؟', style: TextStyle(color: Colors.white)),
-      content: const Text('سيتم حذف الفيديو نهائياً من Bunny Stream وإزالة مرجعه من Firestore.', style: TextStyle(color: Colors.white70)),
-      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('حذف', style: TextStyle(color: Colors.redAccent)))]));
+      backgroundColor: HyAcademyPalette.surface, title:  Text('حذف الفيديو؟', style: TextStyle(color: HyAcademyPalette.textPrimary)),
+      content:  Text('سيتم حذف الفيديو نهائياً من Bunny Stream وإزالة مرجعه من Firestore.', style: TextStyle(color: HyAcademyPalette.textSecondary)),
+      actions: [TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')), TextButton(onPressed: () => Navigator.pop(ctx, true), child:  Text('حذف', style: TextStyle(color: HyAcademyPalette.error)))]));
     if (confirmed != true) return;
     try { await BunnyStreamService().deleteVideo(guid); controller.clear(); if(mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('تم حذف الفيديو من Bunny وFirestore'))); }
     catch(e) { if(mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('تعذر حذف الفيديو: $e'))); }
@@ -7759,7 +8020,7 @@ final _courseTitleController = TextEditingController();
         title: title,
         message: '[$_notifTargetSection] $body',
         icon: Icons.campaign_rounded,
-        iconColor: const Color(0xFFE52521),
+        iconColor: HyAcademyPalette.accent,
       );
 
       _notifTitleController.clear();
@@ -7768,7 +8029,7 @@ final _courseTitleController = TextEditingController();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text('تم إرسال الإشعار بنجاح إلى ($_notifTargetSection)! 🚀'),
-          backgroundColor: Colors.green,
+          backgroundColor: HyAcademyPalette.success,
         ),
       );
     } catch (e) {
@@ -7809,7 +8070,7 @@ final _courseTitleController = TextEditingController();
       title: 'تم نشر منتج جديد في المتجر 🛒',
       message: 'تمت إضافة (${_titleController.text.trim()}) إلى قسم ($selectedCat). تصفحه الآن!',
       icon: Icons.shopping_bag_rounded,
-      iconColor: const Color(0xFFE52521),
+      iconColor: HyAcademyPalette.accent,
     );
 
     _titleController.clear();
@@ -7855,7 +8116,7 @@ final _courseTitleController = TextEditingController();
       title: 'عرض أو باكدج جديد في المتجر 🎁',
       message: 'تم إطلاق عرض مميز (${_bundleTitleController.text.trim()}). تفقده في قسم العروض!',
       icon: Icons.local_offer_rounded,
-      iconColor: const Color(0xFFE52521),
+      iconColor: HyAcademyPalette.accent,
     );
 
     _bundleTitleController.clear();
@@ -7979,7 +8240,7 @@ final _courseTitleController = TextEditingController();
       message:
           'تم إضافة كورس (${_courseTitleController.text.trim()}) في تخصص ($selectedCollegeForCourse) لجامعة ($selectedUniForCourse).',
       icon: Icons.school_rounded,
-      iconColor: const Color(0xFFE52521),
+      iconColor: HyAcademyPalette.accent,
     );
 
     _courseTitleController.clear();
@@ -8014,9 +8275,9 @@ final _courseTitleController = TextEditingController();
         return StatefulBuilder(
           builder: (context, setDialogState) {
             return AlertDialog(
-              backgroundColor: const Color(0xFF14141C),
-              title: const Text('إدارة الجامعات والكليات وأقسام المتجر',
-                  style: TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+              backgroundColor: HyAcademyPalette.surface,
+              title:  Text('إدارة الجامعات والكليات وأقسام المتجر',
+                  style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
               content: SizedBox(
                 width: 450,
                 height: 450,
@@ -8024,9 +8285,9 @@ final _courseTitleController = TextEditingController();
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text('إدارة الجامعات والتخصصات:',
+                       Text('إدارة الجامعات والتخصصات:',
                           style:
-                              TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+                              TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -8059,10 +8320,10 @@ final _courseTitleController = TextEditingController();
                       const SizedBox(height: 10),
                       ...globalUniversities.map((uni) => ExpansionTile(
                             title: Text(uni,
-                                style: const TextStyle(
-                                    color: Colors.white, fontWeight: FontWeight.bold)),
+                                style:  TextStyle(
+                                    color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                             trailing: IconButton(
-                              icon: const Icon(Icons.delete, color: Colors.redAccent),
+                              icon:  Icon(Icons.delete, color: HyAcademyPalette.error),
                               onPressed: () {
                                 setState(() {
                                   globalUniversities.remove(uni);
@@ -8074,14 +8335,14 @@ final _courseTitleController = TextEditingController();
                             children: [
                               ...(universityColleges[uni] ?? []).map((college) => ListTile(
                                     title: Text(college,
-                                        style: const TextStyle(color: Colors.white70)),
+                                        style:  TextStyle(color: HyAcademyPalette.textSecondary)),
                                   )),
                             ],
                           )),
-                      const Divider(color: Colors.white24, height: 30),
-                      const Text('إدارة أقسام المتجر:',
+                       Divider(color: HyAcademyPalette.divider, height: 30),
+                       Text('إدارة أقسام المتجر:',
                           style:
-                              TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+                              TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
                       Row(
                         children: [
@@ -8147,13 +8408,13 @@ final _courseTitleController = TextEditingController();
         title: const Text('لوحة تحكم الأدمن'),
       ),
       drawer: Drawer(
-        backgroundColor: const Color(0xFF14141C),
+        backgroundColor: HyAcademyPalette.surface,
         child: ListView(
           padding: EdgeInsets.zero,
           children: [
             DrawerHeader(
-              decoration: const BoxDecoration(
-                gradient: LinearGradient(colors: [Color(0xFFE52521), Color(0xFF14141C)]),
+              decoration:  BoxDecoration(
+                gradient: LinearGradient(colors: [HyAcademyPalette.accent, HyAcademyPalette.surface]),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -8166,22 +8427,22 @@ final _courseTitleController = TextEditingController();
                       height: 50,
                       fit: BoxFit.cover,
                       errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.admin_panel_settings, size: 50, color: Colors.white),
+                           Icon(Icons.admin_panel_settings, size: 50, color: HyAcademyPalette.textPrimary),
                     ),
                   ),
                   const SizedBox(height: 10),
                   Text(widget.adminName,
-                      style: const TextStyle(
-                          color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold)),
-                  const Text('أقسام لوحة الأدمن',
-                      style: TextStyle(color: Colors.white70, fontSize: 12)),
+                      style:  TextStyle(
+                          color: HyAcademyPalette.textPrimary, fontSize: 16, fontWeight: FontWeight.bold)),
+                   Text('أقسام لوحة الأدمن',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                 ],
               ),
             ),
             if (_hasPermissionForTab(0))
               ListTile(
-                leading: const Icon(Icons.storefront, color: Color(0xFFE52521)),
-                title: const Text('إدارة المتجر', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.storefront, color: HyAcademyPalette.accent),
+                title:  Text('إدارة المتجر', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 0,
                 onTap: () {
                   setState(() => _selectedTab = 0);
@@ -8190,8 +8451,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(1))
               ListTile(
-                leading: const Icon(Icons.local_offer, color: Color(0xFFE52521)),
-                title: const Text('العروض والباكدجات 🎁', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.local_offer, color: HyAcademyPalette.accent),
+                title:  Text('العروض والباكدجات 🎁', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 1,
                 onTap: () {
                   setState(() => _selectedTab = 1);
@@ -8200,9 +8461,9 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(2))
               ListTile(
-                leading: const Icon(Icons.school, color: Color(0xFFE52521)),
-                title: const Text('الكورسات والمواد الجامعية',
-                    style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.school, color: HyAcademyPalette.accent),
+                title:  Text('الكورسات والمواد الجامعية',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 2,
                 onTap: () {
                   setState(() => _selectedTab = 2);
@@ -8211,9 +8472,9 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(3))
               ListTile(
-                leading: const Icon(Icons.vpn_key, color: Color(0xFFE52521)),
-                title: const Text('أكواد المواد الجامعية وإدارتها',
-                    style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.vpn_key, color: HyAcademyPalette.accent),
+                title:  Text('أكواد المواد الجامعية وإدارتها',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 3,
                 onTap: () {
                   setState(() => _selectedTab = 3);
@@ -8222,9 +8483,9 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(10))
               ListTile(
-                leading: const Icon(Icons.work_outline, color: Color(0xFFE52521)),
-                title: const Text('الدورات التدريبية لسوق العمل 🎓',
-                    style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.work_outline, color: HyAcademyPalette.accent),
+                title:  Text('الدورات التدريبية لسوق العمل 🎓',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 10,
                 onTap: () {
                   setState(() => _selectedTab = 10);
@@ -8233,9 +8494,9 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(11))
               ListTile(
-                leading: const Icon(Icons.vpn_key_outlined, color: Color(0xFFE52521)),
-                title: const Text('أكواد الدورات التدريبية وإدارتها',
-                    style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.vpn_key_outlined, color: HyAcademyPalette.accent),
+                title:  Text('أكواد الدورات التدريبية وإدارتها',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 11,
                 onTap: () {
                   setState(() => _selectedTab = 11);
@@ -8244,8 +8505,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(4))
               ListTile(
-                leading: const Icon(Icons.analytics, color: Color(0xFFE52521)),
-                title: const Text('سجل المبيعات والتاريخ', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.analytics, color: HyAcademyPalette.accent),
+                title:  Text('سجل المبيعات والتاريخ', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 4,
                 onTap: () {
                   setState(() => _selectedTab = 4);
@@ -8254,9 +8515,9 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(5))
               ListTile(
-                leading: const Icon(Icons.bar_chart_rounded, color: Color(0xFFE52521)),
-                title: const Text('إحصاءات المواد والجامعات 📊',
-                    style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.bar_chart_rounded, color: HyAcademyPalette.accent),
+                title:  Text('إحصاءات المواد والجامعات 📊',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 5,
                 onTap: () {
                   setState(() => _selectedTab = 5);
@@ -8265,8 +8526,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(6))
               ListTile(
-                leading: const Icon(Icons.admin_panel_settings, color: Color(0xFFE52521)),
-                title: const Text('إدارة المشرفين 👥', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.admin_panel_settings, color: HyAcademyPalette.accent),
+                title:  Text('إدارة المشرفين 👥', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 6,
                 onTap: () {
                   setState(() => _selectedTab = 6);
@@ -8275,8 +8536,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(7))
               ListTile(
-                leading: const Icon(Icons.video_collection_rounded, color: Color(0xFFE52521)),
-                title: const Text('إدارة الإعلانات 🎬', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.video_collection_rounded, color: HyAcademyPalette.accent),
+                title:  Text('إدارة الإعلانات 🎬', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 7,
                 onTap: () {
                   setState(() => _selectedTab = 7);
@@ -8285,8 +8546,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(8))
               ListTile(
-                leading: const Icon(Icons.settings_phone, color: Color(0xFFE52521)),
-                title: const Text('إعدادات الواتساب', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.settings_phone, color: HyAcademyPalette.accent),
+                title:  Text('إعدادات الواتساب', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 8,
                 onTap: () {
                   setState(() => _selectedTab = 8);
@@ -8295,8 +8556,8 @@ final _courseTitleController = TextEditingController();
               ),
             if (_hasPermissionForTab(9))
               ListTile(
-                leading: const Icon(Icons.campaign, color: Color(0xFFE52521)),
-                title: const Text('إرسال إشعار عام 🔔', style: TextStyle(color: Colors.white)),
+                leading:  Icon(Icons.campaign, color: HyAcademyPalette.accent),
+                title:  Text('إرسال إشعار عام 🔔', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 selected: _selectedTab == 9,
                 onTap: () {
                   setState(() => _selectedTab = 9);
@@ -8323,8 +8584,8 @@ final _courseTitleController = TextEditingController();
     await showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF14141C),
-        title: const Text('تعديل بيانات الكورس والمحاضرات', style: TextStyle(color: Color(0xFFE52521))),
+        backgroundColor: HyAcademyPalette.surface,
+        title:  Text('تعديل بيانات الكورس والمحاضرات', style: TextStyle(color: HyAcademyPalette.accent)),
         content: SizedBox(
           width: 650,
           child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, children: [
@@ -8341,9 +8602,9 @@ final _courseTitleController = TextEditingController();
             Align(
               alignment: Alignment.centerRight,
               child: ElevatedButton.icon(
-                icon: const Icon(Icons.cloud_upload, color: Colors.white),
-                label: const Text('رفع فيديو جديد إلى Bunny وإضافته للمحاضرات', style: TextStyle(color: Colors.white)),
-                style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                icon:  Icon(Icons.cloud_upload, color: HyAcademyPalette.onAccent),
+                label:  Text('رفع فيديو جديد إلى Bunny وإضافته للمحاضرات', style: TextStyle(color: HyAcademyPalette.onAccent)),
+                style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                 onPressed: () async {
                   final tempGuid = TextEditingController();
                   final section = collection == 'training_courses' ? 'training' : 'university';
@@ -8446,12 +8707,12 @@ final _courseTitleController = TextEditingController();
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF14141C),
+        backgroundColor: HyAcademyPalette.surface,
         title: const Text('حذف الكورس نهائياً'),
         content: Text('هل تريد حذف "${doc.data()?['title'] ?? 'الكورس'}" وجميع أكواد التفعيل المرتبطة به؟ سجلات المبيعات ستبقى محفوظة.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('إلغاء')),
-          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), style: ElevatedButton.styleFrom(backgroundColor: Colors.red), child: const Text('حذف نهائي')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error), child: const Text('حذف نهائي')),
         ],
       ),
     );
@@ -8479,32 +8740,32 @@ final _courseTitleController = TextEditingController();
     showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        backgroundColor: const Color(0xFF14141C),
+        backgroundColor: HyAcademyPalette.surface,
         title: Text(training ? 'إدارة الدورات التدريبية' : 'إدارة المواد الجامعية',
-            style: const TextStyle(color: Color(0xFFE52521))),
+            style:  TextStyle(color: HyAcademyPalette.accent)),
         content: SizedBox(
           width: 620,
           height: 520,
           child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
             stream: FirebaseFirestore.instance.collection(collection).limit(100).snapshots(),
             builder: (context, snapshot) {
-              if (snapshot.hasError) return Center(child: Text('تعذر جلب الكورسات: ${snapshot.error}', style: const TextStyle(color: Colors.white70)));
-              if (!snapshot.hasData) return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+              if (snapshot.hasError) return Center(child: Text('تعذر جلب الكورسات: ${snapshot.error}', style:  TextStyle(color: HyAcademyPalette.textSecondary)));
+              if (!snapshot.hasData) return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
               final docs = snapshot.data!.docs;
-              if (docs.isEmpty) return const Center(child: Text('لا توجد كورسات منشورة حالياً.', style: TextStyle(color: Colors.grey)));
+              if (docs.isEmpty) return  Center(child: Text('لا توجد كورسات منشورة حالياً.', style: TextStyle(color: HyAcademyPalette.textMuted)));
               return ListView.separated(
                 itemCount: docs.length,
-                separatorBuilder: (_, __) => const Divider(color: Colors.white12),
+                separatorBuilder: (_, __) =>  Divider(color: HyAcademyPalette.divider),
                 itemBuilder: (context, index) {
                   final doc = docs[index];
                   final data = doc.data();
                   return ListTile(
-                    title: Text((data['title'] ?? 'بدون عنوان').toString(), style: const TextStyle(color: Colors.white)),
-                    subtitle: Text('${data['price'] ?? ''} • ${data['lectures'] is List ? (data['lectures'] as List).length : 0} محاضرة', style: const TextStyle(color: Colors.white60)),
+                    title: Text((data['title'] ?? 'بدون عنوان').toString(), style:  TextStyle(color: HyAcademyPalette.textPrimary)),
+                    subtitle: Text('${data['price'] ?? ''} • ${data['lectures'] is List ? (data['lectures'] as List).length : 0} محاضرة', style:  TextStyle(color: HyAcademyPalette.textSecondary)),
                     trailing: Wrap(spacing: 4, children: [
-                      IconButton(tooltip: 'تعديل الكورس والفيديوهات وملفات PDF', icon: const Icon(Icons.edit, color: Colors.amber),
+                      IconButton(tooltip: 'تعديل الكورس والفيديوهات وملفات PDF', icon:  Icon(Icons.edit, color: HyAcademyPalette.accent),
                         onPressed: () => _editManagedCourse(collection, doc)),
-                      IconButton(tooltip: 'حذف الكورس وأكواد التفعيل', icon: const Icon(Icons.delete_forever, color: Colors.redAccent),
+                      IconButton(tooltip: 'حذف الكورس وأكواد التفعيل', icon:  Icon(Icons.delete_forever, color: HyAcademyPalette.error),
                         onPressed: () => _deleteManagedCourse(collection, codesCollection, doc)),
                     ]),
                   );
@@ -8523,7 +8784,7 @@ final _courseTitleController = TextEditingController();
     final code = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF14141C),
+        backgroundColor: HyAcademyPalette.surface,
         title: const Text('إضافة كود تفعيل'),
         content: TextField(controller: controller, autofocus: true, decoration: const InputDecoration(labelText: 'الكود', filled: true)),
         actions: [
@@ -8563,10 +8824,10 @@ final _courseTitleController = TextEditingController();
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance.collection(coursesCollection).limit(100).snapshots(),
       builder: (context, coursesSnapshot) {
-        if (coursesSnapshot.hasError) return Center(child: Text('تعذر جلب الكورسات: ${coursesSnapshot.error}', style: const TextStyle(color: Colors.white70)));
-        if (!coursesSnapshot.hasData) return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+        if (coursesSnapshot.hasError) return Center(child: Text('تعذر جلب الكورسات: ${coursesSnapshot.error}', style:  TextStyle(color: HyAcademyPalette.textSecondary)));
+        if (!coursesSnapshot.hasData) return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
         final courses = coursesSnapshot.data!.docs;
-        if (courses.isEmpty) return const Center(child: Text('لا توجد كورسات منشورة حالياً.', style: TextStyle(color: Colors.grey)));
+        if (courses.isEmpty) return  Center(child: Text('لا توجد كورسات منشورة حالياً.', style: TextStyle(color: HyAcademyPalette.textMuted)));
         return ListView.builder(
           padding: const EdgeInsets.all(14),
           itemCount: courses.length,
@@ -8598,15 +8859,15 @@ final _courseTitleController = TextEditingController();
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text('إضافة منتج جديد للمتجر',
+                   Text('إضافة منتج جديد للمتجر',
                       style: TextStyle(
-                          color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                          color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E1E28)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.card),
                     onPressed: _showManageUniversitiesDialog,
-                    icon: const Icon(Icons.settings, color: Color(0xFFE52521)),
-                    label: const Text('إدارة الأقسام',
-                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                    icon:  Icon(Icons.settings, color: HyAcademyPalette.accent),
+                    label:  Text('إدارة الأقسام',
+                        style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 11)),
                   ),
                 ],
               ),
@@ -8626,13 +8887,13 @@ final _courseTitleController = TextEditingController();
                   const SizedBox(width: 8),
                   DropdownButton<String>(
                     value: _productCurrency,
-                    dropdownColor: const Color(0xFF14141C),
-                    items: const [
+                    dropdownColor: HyAcademyPalette.surface,
+                    items:  [
                       DropdownMenuItem(
                           value: 'ل.س',
-                          child: Text('ل.س', style: TextStyle(color: Colors.white))),
+                          child: Text('ل.س', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                       DropdownMenuItem(
-                          value: '\$', child: Text('\$', style: TextStyle(color: Colors.white))),
+                          value: '\$', child: Text('\$', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                     ],
                     onChanged: (val) => setState(() => _productCurrency = val ?? 'ل.س'),
                   ),
@@ -8646,7 +8907,7 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: selectedCat,
-                dropdownColor: const Color(0xFF14141C),
+                dropdownColor: HyAcademyPalette.surface,
                 items: globalCategories
                     .where((c) => c != 'الكل' && c != 'العروض')
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -8658,19 +8919,19 @@ final _courseTitleController = TextEditingController();
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF14141C),
+                  color: HyAcademyPalette.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+                  border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('صورة المنتج (من الاستوديو)',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                         Text('صورة المنتج (من الاستوديو)',
+                            style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                         ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                           onPressed: _isUploadingProductImage
                               ? null
                               : () async {
@@ -8684,17 +8945,17 @@ final _courseTitleController = TextEditingController();
                                   }
                                 },
                           icon: _isUploadingProductImage
-                              ? const SizedBox(
+                              ?  SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2))
-                              : const Icon(Icons.photo_library_rounded, color: Colors.white),
+                                      color: HyAcademyPalette.onAccent, strokeWidth: 2))
+                              :  Icon(Icons.photo_library_rounded, color: HyAcademyPalette.onAccent),
                           label: Text(
                               _isUploadingProductImage
                                   ? 'جاري الرفع...'
                                   : 'اختر صورة من الاستوديو 🖼️',
-                              style: const TextStyle(color: Colors.white)),
+                              style:  TextStyle(color: HyAcademyPalette.onAccent)),
                         ),
                       ],
                     ),
@@ -8709,9 +8970,9 @@ final _courseTitleController = TextEditingController();
                             fit: BoxFit.cover),
                       ),
                       const SizedBox(height: 4),
-                      const Text('تم حفظ الصورة بنجاح للأبد ✅',
+                       Text('تم حفظ الصورة بنجاح للأبد ✅',
                           style: TextStyle(
-                              color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold)),
+                              color: HyAcademyPalette.success, fontSize: 11, fontWeight: FontWeight.bold)),
                     ],
                   ],
                 ),
@@ -8734,12 +8995,12 @@ final _courseTitleController = TextEditingController();
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة عرض أو باكدج جديد في المتجر',
+               Text('إضافة عرض أو باكدج جديد في المتجر',
                   style: TextStyle(
-                      color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
-              const Text('اختر صورة الباكدج مباشرة من استوديو هاتفك.',
-                  style: TextStyle(color: Colors.grey, fontSize: 12)),
+               Text('اختر صورة الباكدج مباشرة من استوديو هاتفك.',
+                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12)),
               const SizedBox(height: 14),
               TextField(
                   controller: _bundleTitleController,
@@ -8757,13 +9018,13 @@ final _courseTitleController = TextEditingController();
                   const SizedBox(width: 8),
                   DropdownButton<String>(
                     value: _bundleCurrency,
-                    dropdownColor: const Color(0xFF14141C),
-                    items: const [
+                    dropdownColor: HyAcademyPalette.surface,
+                    items:  [
                       DropdownMenuItem(
                           value: 'ل.س',
-                          child: Text('ل.س', style: TextStyle(color: Colors.white))),
+                          child: Text('ل.س', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                       DropdownMenuItem(
-                          value: '\$', child: Text('\$', style: TextStyle(color: Colors.white))),
+                          value: '\$', child: Text('\$', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                     ],
                     onChanged: (val) => setState(() => _bundleCurrency = val ?? 'ل.س'),
                   ),
@@ -8777,7 +9038,7 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: selectedBundleCat,
-                dropdownColor: const Color(0xFF14141C),
+                dropdownColor: HyAcademyPalette.surface,
                 items: globalCategories
                     .where((c) => c != 'الكل' && c != 'العروض')
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
@@ -8789,19 +9050,19 @@ final _courseTitleController = TextEditingController();
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF14141C),
+                  color: HyAcademyPalette.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+                  border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('صورة الباكدج (من الاستوديو)',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                         Text('صورة الباكدج (من الاستوديو)',
+                            style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                         ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                           onPressed: _isUploadingBundleImage
                               ? null
                               : () async {
@@ -8815,17 +9076,17 @@ final _courseTitleController = TextEditingController();
                                   }
                                 },
                           icon: _isUploadingBundleImage
-                              ? const SizedBox(
+                              ?  SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2))
-                              : const Icon(Icons.photo_library_rounded, color: Colors.white),
+                                      color: HyAcademyPalette.onAccent, strokeWidth: 2))
+                              :  Icon(Icons.photo_library_rounded, color: HyAcademyPalette.onAccent),
                           label: Text(
                               _isUploadingBundleImage
                                   ? 'جاري الرفع...'
                                   : 'اختر صورة العرض 🖼️',
-                              style: const TextStyle(color: Colors.white)),
+                              style:  TextStyle(color: HyAcademyPalette.onAccent)),
                         ),
                       ],
                     ),
@@ -8840,9 +9101,9 @@ final _courseTitleController = TextEditingController();
                             fit: BoxFit.cover),
                       ),
                       const SizedBox(height: 4),
-                      const Text('تم حفظ الصورة بنجاح للأبد ✅',
+                       Text('تم حفظ الصورة بنجاح للأبد ✅',
                           style: TextStyle(
-                              color: Colors.green, fontSize: 11, fontWeight: FontWeight.bold)),
+                              color: HyAcademyPalette.success, fontSize: 11, fontWeight: FontWeight.bold)),
                     ],
                   ],
                 ),
@@ -8868,17 +9129,17 @@ final _courseTitleController = TextEditingController();
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                   Expanded(
                     child: Text('إضافة مادة جامعية ورفع محاضراتها إلى Bunny Stream',
                         style: TextStyle(
-                            color: Color(0xFFE52521), fontSize: 16, fontWeight: FontWeight.w900)),
+                            color: HyAcademyPalette.accent, fontSize: 16, fontWeight: FontWeight.w900)),
                   ),
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E1E28)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.card),
                     onPressed: _showManageUniversitiesDialog,
-                    icon: const Icon(Icons.settings, color: Color(0xFFE52521)),
-                    label: const Text('إدارة الجامعات',
-                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                    icon:  Icon(Icons.settings, color: HyAcademyPalette.accent),
+                    label:  Text('إدارة الجامعات',
+                        style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 11)),
                   ),
                 ],
               ),
@@ -8903,7 +9164,7 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: selectedUniForCourse,
-                dropdownColor: const Color(0xFF14141C),
+                dropdownColor: HyAcademyPalette.surface,
                 items: globalUniversities
                     .map((u) => DropdownMenuItem(value: u, child: Text(u)))
                     .toList(),
@@ -8917,7 +9178,7 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 12),
               DropdownButtonFormField<String>(
                 initialValue: selectedCollegeForCourse,
-                dropdownColor: const Color(0xFF14141C),
+                dropdownColor: HyAcademyPalette.surface,
                 items: (universityColleges[selectedUniForCourse] ?? ['هندسة معلوماتية'])
                     .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                     .toList(),
@@ -8936,13 +9197,13 @@ final _courseTitleController = TextEditingController();
                   const SizedBox(width: 8),
                   DropdownButton<String>(
                     value: _courseCurrency,
-                    dropdownColor: const Color(0xFF14141C),
-                    items: const [
+                    dropdownColor: HyAcademyPalette.surface,
+                    items:  [
                       DropdownMenuItem(
                           value: 'ل.س',
-                          child: Text('ل.س', style: TextStyle(color: Colors.white))),
+                          child: Text('ل.س', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                       DropdownMenuItem(
-                          value: '\$', child: Text('\$', style: TextStyle(color: Colors.white))),
+                          value: '\$', child: Text('\$', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                     ],
                     onChanged: (val) => setState(() => _courseCurrency = val ?? 'ل.س'),
                   ),
@@ -8962,21 +9223,21 @@ final _courseTitleController = TextEditingController();
               const SizedBox(height: 12),
               Container(
                 padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: const Color(0xFF14141C), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFE52521), width: 1.5)),
+                decoration: BoxDecoration(color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(16), border: Border.all(color: HyAcademyPalette.accent, width: 1.5)),
                 child: Column(children: [
                   Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-                    const Expanded(child: Text('غلاف المادة التعليمية (Supabase)', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
+                     Expanded(child: Text('غلاف المادة التعليمية (Supabase)', style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold))),
                     ElevatedButton.icon(
-                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                      style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                       onPressed: _isUploadingCourseImage ? null : () async {
                         final url = await _uploadImageToSupabase(folder: 'courses', setLoading: (v) { if (mounted) setState(() => _isUploadingCourseImage = v); });
                         if (!mounted) return;
                         if (url != null) setState(() => _courseImageUrl = url);
                       },
                       icon: _isUploadingCourseImage
-                          ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                          : const Icon(Icons.photo_library_rounded, color: Colors.white),
-                      label: Text(_isUploadingCourseImage ? 'جاري الرفع...' : 'رفع الغلاف', style: const TextStyle(color: Colors.white)),
+                          ?  SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: HyAcademyPalette.onAccent))
+                          :  Icon(Icons.photo_library_rounded, color: HyAcademyPalette.onAccent),
+                      label: Text(_isUploadingCourseImage ? 'جاري الرفع...' : 'رفع الغلاف', style:  TextStyle(color: HyAcademyPalette.onAccent)),
                     ),
                   ]),
                   if (_courseImageUrl.isNotEmpty) ...[
@@ -8989,7 +9250,7 @@ final _courseTitleController = TextEditingController();
               TextFormField(
                 key: const ValueKey('course_google_drive_pdf_url'),
                 initialValue: _coursePdfUrl,
-                style: const TextStyle(color: Colors.white70),
+                style:  TextStyle(color: HyAcademyPalette.textSecondary),
                 decoration: const InputDecoration(
                   labelText: 'رابط PDF الرئيسي من Google Drive (اختياري)',
                   hintText: 'الصق رابط المشاركة من Google Drive',
@@ -8998,9 +9259,9 @@ final _courseTitleController = TextEditingController();
                 onChanged: (value) => _coursePdfUrl = value.trim(),
               ),
               const SizedBox(height: 20),
-              const Text(
+               Text(
                   'إدارة المحاضرات (رفع فيديو إلى Bunny Stream + ملفات PDF وبنك الأسئلة)',
-                  style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: HyAcademyPalette.textSecondary, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               ...lectureControllers.asMap().entries.map((entry) {
                 int idx = entry.key;
@@ -9013,7 +9274,7 @@ final _courseTitleController = TextEditingController();
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                        color: const Color(0xFF14141C), borderRadius: BorderRadius.circular(16)),
+                        color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(16)),
                     child: Column(
                       children: [
                         Row(
@@ -9038,23 +9299,23 @@ final _courseTitleController = TextEditingController();
                             ),
                             IconButton(
                               tooltip: 'رفع فيديو إلى Bunny Stream',
-                              icon: const Icon(Icons.cloud_upload, color: Color(0xFFE52521)),
+                              icon:  Icon(Icons.cloud_upload, color: HyAcademyPalette.accent),
                               onPressed: () => _chooseBunnyVideoFor(lec['url'] as TextEditingController, 'university', videoTitle: (lec['title'] as TextEditingController).text),
                             ),
-                            IconButton(tooltip: 'حذف فيديو Bunny', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => _deleteBunnyVideoFor(lec['url'] as TextEditingController)),
+                            IconButton(tooltip: 'حذف فيديو Bunny', icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error), onPressed: () => _deleteBunnyVideoFor(lec['url'] as TextEditingController)),
                           ],
                         ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            const Expanded(
+                             Expanded(
                               child: Text('رابط PDF من Google Drive',
-                                  style: TextStyle(color: Colors.grey, fontSize: 11)),
+                                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                             ),
                             IconButton(
                               tooltip: 'حذف المحاضرة',
-                              icon: const Icon(Icons.delete_forever_rounded,
-                                  color: Colors.redAccent, size: 20),
+                              icon:  Icon(Icons.delete_forever_rounded,
+                                  color: HyAcademyPalette.error, size: 20),
                               onPressed: () {
                                 setState(() => lectureControllers.removeAt(idx));
                               },
@@ -9064,7 +9325,7 @@ final _courseTitleController = TextEditingController();
                         const SizedBox(height: 6),
                         TextField(
                           controller: lec['pdfCtrl'] as TextEditingController,
-                          style: const TextStyle(fontSize: 12, color: Colors.white70),
+                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط PDF للمحاضرة (أو رابط Google Drive)',
@@ -9077,7 +9338,7 @@ final _courseTitleController = TextEditingController();
                         TextFormField(
                           key: ValueKey('question_bank_drive_$idx'),
                           initialValue: (lec['questionBank'] as String? ?? ''),
-                          style: const TextStyle(fontSize: 12, color: Colors.white70),
+                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط بنك الأسئلة من Google Drive (اختياري)',
@@ -9105,9 +9366,9 @@ final _courseTitleController = TextEditingController();
                     });
                   });
                 },
-                icon: const Icon(Icons.add_rounded, color: Color(0xFFE52521)),
+                icon:  Icon(Icons.add_rounded, color: HyAcademyPalette.accent),
                 label:
-                    const Text('إضافة محاضرة أخرى', style: TextStyle(color: Color(0xFFE52521))),
+                     Text('إضافة محاضرة أخرى', style: TextStyle(color: HyAcademyPalette.accent)),
               ),
               const SizedBox(height: 20),
               ElevatedButton(
@@ -9123,7 +9384,7 @@ final _courseTitleController = TextEditingController();
           stream: _salesLogStream,
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+              return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
             }
             var salesDocs = snapshot.data!.docs;
 
@@ -9165,7 +9426,7 @@ final _courseTitleController = TextEditingController();
                           controller: _salesSearchController,
                           decoration: InputDecoration(
                             hintText: 'ابحث عن طالب بالاسم، الأيدي أو المقرر...',
-                            prefixIcon: const Icon(Icons.search, color: Color(0xFFE52521)),
+                            prefixIcon:  Icon(Icons.search, color: HyAcademyPalette.accent),
                             filled: true,
                             border: OutlineInputBorder(
                                 borderRadius: BorderRadius.circular(16),
@@ -9178,24 +9439,24 @@ final _courseTitleController = TextEditingController();
                       const SizedBox(width: 8),
                       DropdownButton<String>(
                         value: salesDateFilter,
-                        dropdownColor: const Color(0xFF14141C),
-                        items: const [
+                        dropdownColor: HyAcademyPalette.surface,
+                        items:  [
                           DropdownMenuItem(
                               value: 'الكل',
                               child: Text('كل الأيام',
-                                  style: TextStyle(color: Colors.white, fontSize: 12))),
+                                  style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12))),
                           DropdownMenuItem(
                               value: 'اليوم',
                               child: Text('اليوم',
-                                  style: TextStyle(color: Colors.white, fontSize: 12))),
+                                  style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12))),
                           DropdownMenuItem(
                               value: 'آخر 7 أيام',
                               child: Text('آخر 7 أيام',
-                                  style: TextStyle(color: Colors.white, fontSize: 12))),
+                                  style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12))),
                           DropdownMenuItem(
                               value: 'آخر 30 يوم',
                               child: Text('آخر 30 يوم',
-                                  style: TextStyle(color: Colors.white, fontSize: 12))),
+                                  style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12))),
                         ],
                         onChanged: (val) => setState(() => salesDateFilter = val ?? 'الكل'),
                       ),
@@ -9209,12 +9470,12 @@ final _courseTitleController = TextEditingController();
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Text('تم تحديد ${_selectedSalesIds.length} عملية بيع',
-                            style: const TextStyle(
-                                color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                            style:  TextStyle(
+                                color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                         ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-                          icon: const Icon(Icons.delete, color: Colors.white),
-                          label: const Text('حذف المحدد', style: TextStyle(color: Colors.white)),
+                          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.error),
+                          icon:  Icon(Icons.delete, color: HyAcademyPalette.textPrimary),
+                          label:  Text('حذف المحدد', style: TextStyle(color: HyAcademyPalette.textPrimary)),
                           onPressed: () async {
                             for (String id in _selectedSalesIds) {
                               await FirebaseFirestore.instance
@@ -9235,9 +9496,9 @@ final _courseTitleController = TextEditingController();
                   ),
                 Expanded(
                   child: filteredSales.isEmpty
-                      ? const Center(
+                      ?  Center(
                           child: Text('لا توجد عمليات بيع مطابقة للبحث أو الفترة',
-                              style: TextStyle(color: Colors.grey)))
+                              style: TextStyle(color: HyAcademyPalette.textMuted)))
                       : ListView.builder(
                           padding: const EdgeInsets.all(16),
                           itemCount: filteredSales.length,
@@ -9261,19 +9522,19 @@ final _courseTitleController = TextEditingController();
 
                             return Card(
                               color: isSelected
-                                  ? const Color(0xFFE52521).withValues(alpha: 0.15)
-                                  : const Color(0xFF14141C),
+                                  ? HyAcademyPalette.accent.withValues(alpha: 0.15)
+                                  : HyAcademyPalette.surface,
                               shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(16),
                                   side: BorderSide(
                                       color: isSelected
-                                          ? const Color(0xFFE52521)
-                                          : const Color(0xFF2E2E3A))),
+                                          ? HyAcademyPalette.accent
+                                          : HyAcademyPalette.surfaceVariant)),
                               margin: const EdgeInsets.symmetric(vertical: 6),
                               child: ListTile(
                                 leading: Checkbox(
                                   value: isSelected,
-                                  activeColor: const Color(0xFFE52521),
+                                  activeColor: HyAcademyPalette.accent,
                                   onChanged: (val) {
                                     setState(() {
                                       if (val == true) {
@@ -9285,8 +9546,8 @@ final _courseTitleController = TextEditingController();
                                   },
                                 ),
                                 title: Text('الطالب: $userName (ID: $userUid)',
-                                    style: const TextStyle(
-                                        color: Colors.white,
+                                    style:  TextStyle(
+                                        color: HyAcademyPalette.textPrimary,
                                         fontWeight: FontWeight.bold,
                                         fontSize: 13)),
                                 subtitle: Column(
@@ -9294,20 +9555,20 @@ final _courseTitleController = TextEditingController();
                                   children: [
                                     const SizedBox(height: 4),
                                     Text('المادة / الدورة: $courseTitle ($university - $college)',
-                                        style: const TextStyle(
-                                            color: Color(0xFFE52521),
+                                        style:  TextStyle(
+                                            color: HyAcademyPalette.accent,
                                             fontWeight: FontWeight.bold,
                                             fontSize: 12)),
                                     Text('السعر: $price | الكود: $codeUsed',
-                                        style: const TextStyle(
-                                            color: Colors.white70, fontSize: 11)),
+                                        style:  TextStyle(
+                                            color: HyAcademyPalette.textSecondary, fontSize: 11)),
                                     Text('التاريخ: $timeStr',
                                         style:
-                                            const TextStyle(color: Colors.grey, fontSize: 11)),
+                                             TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                                   ],
                                 ),
                                 trailing: IconButton(
-                                  icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                                  icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
                                   onPressed: () async {
                                     await FirebaseFirestore.instance
                                         .collection('sales_log')
@@ -9332,7 +9593,7 @@ final _courseTitleController = TextEditingController();
           stream: _salesStatsStream,
           builder: (context, snapshot) {
             if (!snapshot.hasData) {
-              return const Center(child: CircularProgressIndicator(color: Color(0xFFE52521)));
+              return  Center(child: CircularProgressIndicator(color: HyAcademyPalette.accent));
             }
             var salesDocs = snapshot.data!.docs;
 
@@ -9368,19 +9629,19 @@ final _courseTitleController = TextEditingController();
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('إحصاءات المبيعات والفلترة المتقدمة 📊',
+                   Text('إحصاءات المبيعات والفلترة المتقدمة 📊',
                       style: TextStyle(
-                          color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                          color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
                   const SizedBox(height: 4),
-                  const Text('الإحصاءات محسوبة من آخر 500 عملية بيع لتقليل قراءات Firestore.',
-                      style: TextStyle(color: Colors.white54, fontSize: 11)),
+                   Text('الإحصاءات محسوبة من آخر 500 عملية بيع لتقليل قراءات Firestore.',
+                      style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                   const SizedBox(height: 12),
                   Row(
                     children: [
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: statsFilterUni,
-                          dropdownColor: const Color(0xFF14141C),
+                          dropdownColor: HyAcademyPalette.surface,
                           items: ['الكل', ...globalUniversities]
                               .map((u) => DropdownMenuItem(
                                   value: u, child: Text(u, style: const TextStyle(fontSize: 11))))
@@ -9397,7 +9658,7 @@ final _courseTitleController = TextEditingController();
                       Expanded(
                         child: DropdownButtonFormField<String>(
                           initialValue: statsFilterCollege,
-dropdownColor: const Color(0xFF14141C),
+dropdownColor: HyAcademyPalette.surface,
 items: <String>[
   'الكل',
   if (statsFilterUni != 'الكل')
@@ -9422,7 +9683,7 @@ decoration: const InputDecoration(
                     children: [
                       Expanded(
                         child: _buildStatCard('إجمالي الاشتراكات', '${filtered.length} اشتراك',
-                            Icons.people_alt, Colors.blue),
+                            Icons.people_alt, HyAcademyPalette.infoBlue),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
@@ -9430,7 +9691,7 @@ decoration: const InputDecoration(
                             'الإيرادات (ل.س)',
                             '${totalRevenueSyp.toStringAsFixed(0)} ل.س',
                             Icons.monetization_on,
-                            Colors.green),
+                            HyAcademyPalette.success),
                       ),
                     ],
                   ),
@@ -9439,42 +9700,42 @@ decoration: const InputDecoration(
                       'الإيرادات بالدولار (\$)',
                       '${totalRevenueUsd.toStringAsFixed(2)} \$',
                       Icons.attach_money,
-                      Colors.amber),
-                  const Divider(color: Colors.white24, height: 30),
-                  const Text('تفصيل المبيعات لكل مادة / دورة تدريبية:',
+                      HyAcademyPalette.accent),
+                   Divider(color: HyAcademyPalette.divider, height: 30),
+                   Text('تفصيل المبيعات لكل مادة / دورة تدريبية:',
                       style: TextStyle(
-                          color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                          color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
                   const SizedBox(height: 10),
                   if (courseSalesCount.isEmpty)
-                    const Center(
+                     Center(
                         child: Text('لا توجد بيانات مبيعات مسجلة وفق الفلتر المختار',
-                            style: TextStyle(color: Colors.grey)))
+                            style: TextStyle(color: HyAcademyPalette.textMuted)))
                   else
                     ...courseSalesCount.entries.map((entry) {
                       return Container(
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         padding: const EdgeInsets.all(14),
                         decoration: BoxDecoration(
-                          color: const Color(0xFF14141C),
+                          color: HyAcademyPalette.surface,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(color: const Color(0xFF2E2E3A)),
+                          border: Border.all(color: HyAcademyPalette.surfaceVariant),
                         ),
                         child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Expanded(
                                 child: Text(entry.key,
-                                    style: const TextStyle(
-                                        color: Colors.white, fontWeight: FontWeight.bold))),
+                                    style:  TextStyle(
+                                        color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold))),
                             Container(
                               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                               decoration: BoxDecoration(
-                                color: const Color(0xFFE52521).withValues(alpha: 0.2),
+                                color: HyAcademyPalette.accent.withValues(alpha: 0.2),
                                 borderRadius: BorderRadius.circular(10),
                               ),
                               child: Text('${entry.value} مبيعة 🎓',
-                                  style: const TextStyle(
-                                      color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+                                  style:  TextStyle(
+                                      color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                             ),
                           ],
                         ),
@@ -9493,13 +9754,13 @@ decoration: const InputDecoration(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إدارة إعلانات المتجر 🎬',
+               Text('إدارة إعلانات المتجر 🎬',
                   style: TextStyle(
-                      color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
-              const Text(
+               Text(
                   'ضع رابط الإعلان المستضاف خارج Supabase؛ يبقى Supabase مخصصاً للصور فقط.',
-                  style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12)),
               const SizedBox(height: 16),
               const SizedBox(height: 12),
               TextField(
@@ -9509,32 +9770,32 @@ decoration: const InputDecoration(
               ),
               const SizedBox(height: 12),
               SwitchListTile(
-                title: const Text('نوع الإعلان: فيديو (مباشر أو رابط)',
-                    style: TextStyle(color: Colors.white)),
+                title:  Text('نوع الإعلان: فيديو (مباشر أو رابط)',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 value: _isAdVideo,
-                activeThumbColor: const Color(0xFFE52521),
+                activeThumbColor: HyAcademyPalette.accent,
                 onChanged: (v) => setState(() => _isAdVideo = v),
               ),
               SwitchListTile(
-                title: const Text('تفعيل وعرض الإعلان في قمة المتجر للطلاب',
-                    style: TextStyle(color: Colors.white)),
+                title:  Text('تفعيل وعرض الإعلان في قمة المتجر للطلاب',
+                    style: TextStyle(color: HyAcademyPalette.textPrimary)),
                 value: _isAdActive,
-                activeThumbColor: Colors.green,
+                activeThumbColor: HyAcademyPalette.success,
                 onChanged: (v) => setState(() => _isAdActive = v),
               ),
               const SizedBox(height: 20),
               ElevatedButton.icon(
                 onPressed: _saveAdBanner,
-                icon: const Icon(Icons.publish_rounded, color: Colors.white),
+                icon:  Icon(Icons.publish_rounded, color: HyAcademyPalette.textPrimary),
                 label: const Text('حفظ ونشر الإعلان في المتجر'),
               ),
               const SizedBox(height: 10),
               OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(side: const BorderSide(color: Colors.red)),
+                style: OutlinedButton.styleFrom(side:  BorderSide(color: HyAcademyPalette.error)),
                 onPressed: _deleteAdBanner,
-                icon: const Icon(Icons.delete_forever, color: Colors.red),
+                icon:  Icon(Icons.delete_forever, color: HyAcademyPalette.error),
                 label:
-                    const Text('حذف الإعلان نهائياً', style: TextStyle(color: Colors.red)),
+                     Text('حذف الإعلان نهائياً', style: TextStyle(color: HyAcademyPalette.error)),
               ),
             ],
           ),
@@ -9545,9 +9806,9 @@ decoration: const InputDecoration(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إعدادات رقم واتساب استقبال الطلبات وتفعيل الكورسات 📱',
+               Text('إعدادات رقم واتساب استقبال الطلبات وتفعيل الكورسات 📱',
                   style: TextStyle(
-                      color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 12),
               TextField(
                 controller: _whatsappController,
@@ -9568,32 +9829,32 @@ decoration: const InputDecoration(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إرسال إشعار عام للطلاب والأقسام 🔔',
+               Text('إرسال إشعار عام للطلاب والأقسام 🔔',
                   style: TextStyle(
-                      color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 6),
-              const Text(
+               Text(
                   'سيصل الإشعار فوراً إلى جميع الطلاب في جرس الإشعارات داخل التطبيق حسب القسم المحدد.',
-                  style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12)),
               const SizedBox(height: 14),
               DropdownButtonFormField<String>(
                 initialValue: _notifTargetSection,
-                dropdownColor: const Color(0xFF14141C),
-                items: const [
+                dropdownColor: HyAcademyPalette.surface,
+                items:  [
                   DropdownMenuItem(
                       value: 'الجميع (كل الطلاب)',
-                      child: Text('الجميع (كل الطلاب)', style: TextStyle(color: Colors.white))),
+                      child: Text('الجميع (كل الطلاب)', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                   DropdownMenuItem(
                       value: 'المتجر',
-                      child: Text('قسم المتجر', style: TextStyle(color: Colors.white))),
+                      child: Text('قسم المتجر', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                   DropdownMenuItem(
                       value: 'الكورسات والمواد الجامعية',
                       child: Text('قسم الكورسات والمواد الجامعية',
-                          style: TextStyle(color: Colors.white))),
+                          style: TextStyle(color: HyAcademyPalette.textPrimary))),
                   DropdownMenuItem(
                       value: 'الدورات التدريبية لسوق العمل',
                       child: Text('قسم الدورات التدريبية لسوق العمل',
-                          style: TextStyle(color: Colors.white))),
+                          style: TextStyle(color: HyAcademyPalette.textPrimary))),
                 ],
                 onChanged: (val) {
                   if (val != null) setState(() => _notifTargetSection = val);
@@ -9619,12 +9880,12 @@ decoration: const InputDecoration(
               const SizedBox(height: 20),
               ElevatedButton.icon(
                   onPressed: _sendFcmBroadcast,
-                  icon: const Icon(Icons.send_rounded, color: Colors.white),
+                  icon:  Icon(Icons.send_rounded, color: HyAcademyPalette.onAccent),
                   label: const Text('إرسال الإشعار الآن لجميع الطلاب 🚀')),
-              const Divider(color: Colors.white24, height: 32),
-              const Text('سجل الإشعارات المرسلة سابقاً:',
+               Divider(color: HyAcademyPalette.divider, height: 32),
+               Text('سجل الإشعارات المرسلة سابقاً:',
                   style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold, fontSize: 15)),
+                      color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 15)),
               const SizedBox(height: 10),
               FutureBuilder<QuerySnapshot>(
                 future: FirebaseFirestore.instance
@@ -9634,31 +9895,31 @@ decoration: const InputDecoration(
                     .get(),
                 builder: (context, snapshot) {
                   if (!snapshot.hasData) {
-                    return const Center(
-                        child: CircularProgressIndicator(color: Color(0xFFE52521)));
+                    return  Center(
+                        child: CircularProgressIndicator(color: HyAcademyPalette.accent));
                   }
                   final docs = snapshot.data!.docs;
                   if (docs.isEmpty) {
-                    return const Text('لا توجد إشعارات مرسلة بعد',
-                        style: TextStyle(color: Colors.grey));
+                    return  Text('لا توجد إشعارات مرسلة بعد',
+                        style: TextStyle(color: HyAcademyPalette.textMuted));
                   }
                   return Column(
                     children: docs.map((doc) {
                       var data = doc.data() as Map<String, dynamic>;
                       return Card(
-                        color: const Color(0xFF14141C),
+                        color: HyAcademyPalette.surface,
                         margin: const EdgeInsets.symmetric(vertical: 4),
                         child: ListTile(
                           leading:
-                              const Icon(Icons.notifications_active, color: Color(0xFFE52521)),
+                               Icon(Icons.notifications_active, color: HyAcademyPalette.accent),
                           title: Text(data['title'] ?? '',
-                              style: const TextStyle(
-                                  color: Colors.white, fontWeight: FontWeight.bold)),
+                              style:  TextStyle(
+                                  color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                           subtitle: Text(
                               '${data['message'] ?? ''}\nالقسم: ${data['targetSection'] ?? 'الجميع'}',
-                              style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                              style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12)),
                           trailing: IconButton(
-                            icon: const Icon(Icons.delete_outline, color: Colors.redAccent),
+                            icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
                             onPressed: () async {
                               await doc.reference.delete();
                             },
@@ -9681,18 +9942,18 @@ decoration: const InputDecoration(
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                   Expanded(
                     child: Text(
                         'إضافة دورة تدريبية لسوق العمل وتوليد 2000 كود (بنفس نظام المواد الجامعية)',
                         style: TextStyle(
-                            color: Color(0xFFE52521), fontSize: 16, fontWeight: FontWeight.w900)),
+                            color: HyAcademyPalette.accent, fontSize: 16, fontWeight: FontWeight.w900)),
                   ),
                   ElevatedButton.icon(
-                    style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF1E1E28)),
+                    style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.card),
                     onPressed: _showManageTrainingCategoriesDialog,
-                    icon: const Icon(Icons.settings, color: Color(0xFFE52521)),
-                    label: const Text('إدارة المجالات',
-                        style: TextStyle(color: Colors.white, fontSize: 11)),
+                    icon:  Icon(Icons.settings, color: HyAcademyPalette.accent),
+                    label:  Text('إدارة المجالات',
+                        style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 11)),
                   ),
                 ],
               ),
@@ -9720,16 +9981,16 @@ decoration: const InputDecoration(
                 Container(
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
-                    color: const Color(0xFF14141C),
+                    color: HyAcademyPalette.surface,
                     borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: Colors.amberAccent),
+                    border: Border.all(color: HyAcademyPalette.accent),
                   ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      const Expanded(
+                       Expanded(
                         child: Text('يرجى إضافة مجال تدريبي أولاً من زر إدارة المجالات',
-                            style: TextStyle(color: Colors.amberAccent, fontSize: 12)),
+                            style: TextStyle(color: HyAcademyPalette.accent, fontSize: 12)),
                       ),
                       TextButton(
                         onPressed: _showManageTrainingCategoriesDialog,
@@ -9743,7 +10004,7 @@ decoration: const InputDecoration(
                   initialValue: trainingCategories.contains(_selectedTrainingCategory)
                       ? _selectedTrainingCategory
                       : trainingCategories.first,
-                  dropdownColor: const Color(0xFF14141C),
+                  dropdownColor: HyAcademyPalette.surface,
                   items: trainingCategories
                       .map((c) => DropdownMenuItem(value: c, child: Text(c)))
                       .toList(),
@@ -9767,7 +10028,7 @@ decoration: const InputDecoration(
                       : (trainingSubCategories[_selectedTrainingCategory]?.isNotEmpty == true
                           ? trainingSubCategories[_selectedTrainingCategory]!.first
                           : 'عام'),
-                  dropdownColor: const Color(0xFF14141C),
+                  dropdownColor: HyAcademyPalette.surface,
                   items: (trainingSubCategories[_selectedTrainingCategory]?.isNotEmpty == true
                           ? trainingSubCategories[_selectedTrainingCategory]!
                           : ['عام'])
@@ -9792,13 +10053,13 @@ decoration: const InputDecoration(
                   const SizedBox(width: 8),
                   DropdownButton<String>(
                     value: _trainingCourseCurrency,
-                    dropdownColor: const Color(0xFF14141C),
-                    items: const [
+                    dropdownColor: HyAcademyPalette.surface,
+                    items:  [
                       DropdownMenuItem(
                           value: 'ل.س',
-                          child: Text('ل.س', style: TextStyle(color: Colors.white))),
+                          child: Text('ل.س', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                       DropdownMenuItem(
-                          value: '\$', child: Text('\$', style: TextStyle(color: Colors.white))),
+                          value: '\$', child: Text('\$', style: TextStyle(color: HyAcademyPalette.textPrimary))),
                     ],
                     onChanged: (val) => setState(() => _trainingCourseCurrency = val ?? 'ل.س'),
                   ),
@@ -9819,19 +10080,19 @@ decoration: const InputDecoration(
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: const Color(0xFF14141C),
+                  color: HyAcademyPalette.surface,
                   borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: const Color(0xFFE52521), width: 1.5),
+                  border: Border.all(color: HyAcademyPalette.accent, width: 1.5),
                 ),
                 child: Column(
                   children: [
                     Row(
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        const Text('صورة الدورة التدريبية (اختياري)',
-                            style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                         Text('صورة الدورة التدريبية (اختياري)',
+                            style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                         ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                          style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                           onPressed: _isUploadingTrainingCourseImage
                               ? null
                               : () async {
@@ -9845,15 +10106,15 @@ decoration: const InputDecoration(
                                   }
                                 },
                           icon: _isUploadingTrainingCourseImage
-                              ? const SizedBox(
+                              ?  SizedBox(
                                   width: 16,
                                   height: 16,
                                   child: CircularProgressIndicator(
-                                      color: Colors.white, strokeWidth: 2))
-                              : const Icon(Icons.photo_library_rounded, color: Colors.white),
+                                      color: HyAcademyPalette.onAccent, strokeWidth: 2))
+                              :  Icon(Icons.photo_library_rounded, color: HyAcademyPalette.onAccent),
                           label: Text(
                               _isUploadingTrainingCourseImage ? 'جاري الرفع...' : 'رفع صورة 🖼️',
-                              style: const TextStyle(color: Colors.white)),
+                              style:  TextStyle(color: HyAcademyPalette.onAccent)),
                         ),
                       ],
                     ),
@@ -9875,7 +10136,7 @@ decoration: const InputDecoration(
               TextFormField(
                 key: const ValueKey('training_course_google_drive_pdf_url'),
                 initialValue: _trainingCoursePdfUrl,
-                style: const TextStyle(color: Colors.white70),
+                style:  TextStyle(color: HyAcademyPalette.textSecondary),
                 decoration: const InputDecoration(
                   labelText: 'رابط PDF الرئيسي للدورة من Google Drive (اختياري)',
                   hintText: 'الصق رابط المشاركة من Google Drive',
@@ -9884,9 +10145,9 @@ decoration: const InputDecoration(
                 onChanged: (value) => _trainingCoursePdfUrl = value.trim(),
               ),
               const SizedBox(height: 20),
-              const Text(
+               Text(
                   'إدارة محاضرات الدورة التدريبية (رفع فيديو إلى Bunny Stream + ملفات PDF وبنك الأسئلة)',
-                  style: TextStyle(color: Colors.white70, fontWeight: FontWeight.bold)),
+                  style: TextStyle(color: HyAcademyPalette.textSecondary, fontWeight: FontWeight.bold)),
               const SizedBox(height: 10),
               ..._trainingLectureControllers.asMap().entries.map((entry) {
                 int idx = entry.key;
@@ -9899,7 +10160,7 @@ decoration: const InputDecoration(
                   child: Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                        color: const Color(0xFF14141C), borderRadius: BorderRadius.circular(16)),
+                        color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(16)),
                     child: Column(
                       children: [
                         Row(
@@ -9924,23 +10185,23 @@ decoration: const InputDecoration(
                             ),
                             IconButton(
                               tooltip: 'رفع فيديو إلى Bunny Stream',
-                              icon: const Icon(Icons.cloud_upload, color: Color(0xFFE52521)),
+                              icon:  Icon(Icons.cloud_upload, color: HyAcademyPalette.accent),
                               onPressed: () => _chooseBunnyVideoFor(lec['url'] as TextEditingController, 'training', videoTitle: (lec['title'] as TextEditingController).text),
                             ),
-                            IconButton(tooltip: 'حذف فيديو Bunny', icon: const Icon(Icons.delete_outline, color: Colors.redAccent), onPressed: () => _deleteBunnyVideoFor(lec['url'] as TextEditingController)),
+                            IconButton(tooltip: 'حذف فيديو Bunny', icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error), onPressed: () => _deleteBunnyVideoFor(lec['url'] as TextEditingController)),
                           ],
                         ),
                         const SizedBox(height: 10),
                         Row(
                           children: [
-                            const Expanded(
+                             Expanded(
                               child: Text('رابط PDF من Google Drive',
-                                  style: TextStyle(color: Colors.grey, fontSize: 11)),
+                                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
                             ),
                             IconButton(
                               tooltip: 'حذف المحاضرة',
-                              icon: const Icon(Icons.delete_forever_rounded,
-                                  color: Colors.redAccent, size: 20),
+                              icon:  Icon(Icons.delete_forever_rounded,
+                                  color: HyAcademyPalette.error, size: 20),
                               onPressed: () {
                                 setState(() => _trainingLectureControllers.removeAt(idx));
                               },
@@ -9950,7 +10211,7 @@ decoration: const InputDecoration(
                         const SizedBox(height: 6),
                         TextField(
                           controller: lec['pdfCtrl'] as TextEditingController,
-                          style: const TextStyle(fontSize: 12, color: Colors.white70),
+                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط PDF للمحاضرة (أو رابط Google Drive)',
@@ -9963,7 +10224,7 @@ decoration: const InputDecoration(
                         TextFormField(
                           key: ValueKey('question_bank_drive_$idx'),
                           initialValue: (lec['questionBank'] as String? ?? ''),
-                          style: const TextStyle(fontSize: 12, color: Colors.white70),
+                          style:  TextStyle(fontSize: 12, color: HyAcademyPalette.textSecondary),
                           decoration: const InputDecoration(
                             isDense: true,
                             labelText: 'رابط بنك الأسئلة من Google Drive (اختياري)',
@@ -9991,9 +10252,9 @@ decoration: const InputDecoration(
                     });
                   });
                 },
-                icon: const Icon(Icons.add_rounded, color: Color(0xFFE52521)),
+                icon:  Icon(Icons.add_rounded, color: HyAcademyPalette.accent),
                 label:
-                    const Text('إضافة محاضرة أخرى', style: TextStyle(color: Color(0xFFE52521))),
+                     Text('إضافة محاضرة أخرى', style: TextStyle(color: HyAcademyPalette.accent)),
               ),
               const SizedBox(height: 20),
               ElevatedButton(
@@ -10005,9 +10266,9 @@ decoration: const InputDecoration(
       case 11:
         return _buildExternalCodeManagement(training: true);
       default:
-        return const Center(
+        return  Center(
             child: Text('يرجى اختيار قسم من القائمة الجانبية',
-                style: TextStyle(color: Colors.grey)));
+                style: TextStyle(color: HyAcademyPalette.textMuted)));
     }
   }
 
@@ -10015,7 +10276,7 @@ decoration: const InputDecoration(
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: const Color(0xFF14141C),
+        color: HyAcademyPalette.surface,
         borderRadius: BorderRadius.circular(16),
         border: Border.all(color: color.withValues(alpha: 0.5)),
       ),
@@ -10024,11 +10285,11 @@ decoration: const InputDecoration(
         children: [
           Icon(icon, color: color, size: 28),
           const SizedBox(height: 8),
-          Text(title, style: const TextStyle(color: Colors.grey, fontSize: 11)),
+          Text(title, style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
           const SizedBox(height: 4),
           Text(value,
-              style: const TextStyle(
-                  color: Colors.white, fontSize: 16, fontWeight: FontWeight.w900)),
+              style:  TextStyle(
+                  color: HyAcademyPalette.textPrimary, fontSize: 16, fontWeight: FontWeight.w900)),
         ],
       ),
     );
@@ -10080,13 +10341,13 @@ decoration: const InputDecoration(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('إضافة مشرف فرعي وتعيين صلاحياته 👥',
+               Text('إضافة مشرف فرعي وتعيين صلاحياته 👥',
                   style: TextStyle(
-                      color: Color(0xFFE52521), fontSize: 18, fontWeight: FontWeight.w900)),
+                      color: HyAcademyPalette.accent, fontSize: 18, fontWeight: FontWeight.w900)),
               const SizedBox(height: 8),
-              const Text(
+               Text(
                   'يمكنك تعيين مشرفين لمساعدتك في إدارة الأقسام (سيسجلون الدخول برقم الهاتف وكلمة السر المحددة هنا).',
-                  style: TextStyle(color: Colors.grey, fontSize: 12)),
+                  style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12)),
               const SizedBox(height: 14),
               TextField(
                   controller: nameCtrl,
@@ -10102,70 +10363,70 @@ decoration: const InputDecoration(
                   controller: passCtrl,
                   decoration: const InputDecoration(labelText: 'كلمة سر المشرف', filled: true)),
               const SizedBox(height: 16),
-              const Text('اختر الصلاحيات المسموحة لهذا المشرف:',
-                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+               Text('اختر الصلاحيات المسموحة لهذا المشرف:',
+                  style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
               CheckboxListTile(
-                  title: const Text('إدارة المتجر', style: TextStyle(color: Colors.white70)),
+                  title:  Text('إدارة المتجر', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permStore,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permStore = v!)),
               CheckboxListTile(
                   title:
-                      const Text('العروض والباكدجات', style: TextStyle(color: Colors.white70)),
+                       Text('العروض والباكدجات', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permBundles,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permBundles = v!)),
               CheckboxListTile(
-                  title: const Text('الكورسات والمواد الجامعية',
-                      style: TextStyle(color: Colors.white70)),
+                  title:  Text('الكورسات والمواد الجامعية',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permCourses,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permCourses = v!)),
               CheckboxListTile(
-                  title: const Text('أكواد المواد الجامعية',
-                      style: TextStyle(color: Colors.white70)),
+                  title:  Text('أكواد المواد الجامعية',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permCodes,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permCodes = v!)),
               CheckboxListTile(
-                  title: const Text('الدورات التدريبية لسوق العمل',
-                      style: TextStyle(color: Colors.white70)),
+                  title:  Text('الدورات التدريبية لسوق العمل',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permTrainingCourses,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permTrainingCourses = v!)),
               CheckboxListTile(
-                  title: const Text('أكواد الدورات التدريبية',
-                      style: TextStyle(color: Colors.white70)),
+                  title:  Text('أكواد الدورات التدريبية',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permTrainingCodes,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permTrainingCodes = v!)),
               CheckboxListTile(
-                  title: const Text('سجل المبيعات', style: TextStyle(color: Colors.white70)),
+                  title:  Text('سجل المبيعات', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permSales,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permSales = v!)),
               CheckboxListTile(
                   title:
-                      const Text('إحصاءات الجامعات', style: TextStyle(color: Colors.white70)),
+                       Text('إحصاءات الجامعات', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permStats,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permStats = v!)),
               CheckboxListTile(
-                  title: const Text('إدارة الإعلانات', style: TextStyle(color: Colors.white70)),
+                  title:  Text('إدارة الإعلانات', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permAds,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permAds = v!)),
               CheckboxListTile(
                   title:
-                      const Text('إعدادات الواتساب', style: TextStyle(color: Colors.white70)),
+                       Text('إعدادات الواتساب', style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permWhatsapp,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permWhatsapp = v!)),
               CheckboxListTile(
-                  title: const Text('إرسال إشعارات عامة',
-                      style: TextStyle(color: Colors.white70)),
+                  title:  Text('إرسال إشعارات عامة',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
                   value: permNotif,
-                  activeColor: const Color(0xFFE52521),
+                  activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permNotif = v!)),
               const SizedBox(height: 16),
               ElevatedButton(
@@ -10262,10 +10523,10 @@ decoration: const InputDecoration(
                 },
                 child: const Text('إنشاء حساب المشرف'),
               ),
-              const Divider(color: Colors.white24, height: 35),
-              const Text('المشرفون الحاليون في المنصة:',
+               Divider(color: HyAcademyPalette.divider, height: 35),
+               Text('المشرفون الحاليون في المنصة:',
                   style: TextStyle(
-                      color: Colors.white, fontWeight: FontWeight.bold, fontSize: 16)),
+                      color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold, fontSize: 16)),
               const SizedBox(height: 10),
               StreamBuilder<QuerySnapshot>(
                 stream: FirebaseFirestore.instance.collection('sub_admins').limit(100).snapshots(),
@@ -10276,22 +10537,22 @@ decoration: const InputDecoration(
                       var s = doc.data() as Map<String, dynamic>;
                       bool isActive = s['isActive'] ?? true;
                       return Card(
-                        color: const Color(0xFF14141C),
+                        color: HyAcademyPalette.surface,
                         child: ListTile(
                           title: Text('${s['name']} (${s['phone']})',
-                              style: const TextStyle(color: Colors.white)),
+                              style:  TextStyle(color: HyAcademyPalette.textPrimary)),
                           subtitle: Text(
                             (s['authEmail'] ?? '').toString().isNotEmpty
                                 ? 'تم ربط حساب Firebase'
                                 : 'بانتظار أول تسجيل دخول للمشرف',
-                            style: const TextStyle(color: Colors.grey, fontSize: 12),
+                            style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12),
                           ),
                           trailing: Row(
                             mainAxisSize: MainAxisSize.min,
                             children: [
                               Switch(
                                 value: isActive,
-                                activeThumbColor: Colors.green,
+                                activeThumbColor: HyAcademyPalette.success,
                                 onChanged: (val) async {
                                   await FirebaseFirestore.instance
                                       .collection('sub_admins')
@@ -10300,7 +10561,7 @@ decoration: const InputDecoration(
                                 },
                               ),
                               IconButton(
-                                icon: const Icon(Icons.delete, color: Colors.red),
+                                icon:  Icon(Icons.delete, color: HyAcademyPalette.error),
                                 onPressed: () async {
                                   await FirebaseFirestore.instance
                                       .collection('sub_admins')
@@ -10332,9 +10593,9 @@ decoration: const InputDecoration(
       context: context,
       builder: (ctx) => StatefulBuilder(
         builder: (context, setDialogState) => AlertDialog(
-          backgroundColor: const Color(0xFF14141C),
-          title: const Text('إدارة مجالات الدورات التدريبية لسوق العمل',
-              style: TextStyle(color: Color(0xFFE52521), fontWeight: FontWeight.bold)),
+          backgroundColor: HyAcademyPalette.surface,
+          title:  Text('إدارة مجالات الدورات التدريبية لسوق العمل',
+              style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
           content: SizedBox(
             width: 450,
             height: 430,
@@ -10342,22 +10603,22 @@ decoration: const InputDecoration(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Text('إضافة مجال تدريبي رئيسي جديد:',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                   Text('إضافة مجال تدريبي رئيسي جديد:',
+                      style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   Row(
                     children: [
                       Expanded(
                         child: TextField(
                           controller: newCatCtrl,
-                          style: const TextStyle(color: Colors.white),
+                          style:  TextStyle(color: HyAcademyPalette.textPrimary),
                           decoration: const InputDecoration(
                               hintText: 'اسم المجال (مثل: برمجة، تصميم، لغات)', filled: true),
                         ),
                       ),
                       const SizedBox(width: 8),
                       ElevatedButton(
-                        style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                        style: ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                         onPressed: () async {
                           final name = newCatCtrl.text.trim();
                           if (name.isEmpty) return;
@@ -10378,19 +10639,19 @@ decoration: const InputDecoration(
                     ],
                   ),
                   const SizedBox(height: 16),
-                  const Text('إضافة تخصص فرعي لمجال:',
-                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                   Text('إضافة تخصص فرعي لمجال:',
+                      style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   if (trainingCategories.isNotEmpty) ...[
                     DropdownButtonFormField<String>(
                       initialValue: trainingCategories.contains(selectedCatForSub)
                           ? selectedCatForSub
                           : trainingCategories.first,
-                      dropdownColor: const Color(0xFF1E1E28),
+                      dropdownColor: HyAcademyPalette.card,
                       items: trainingCategories
                           .map((c) => DropdownMenuItem(
                               value: c,
-                              child: Text(c, style: const TextStyle(color: Colors.white))))
+                              child: Text(c, style:  TextStyle(color: HyAcademyPalette.textPrimary))))
                           .toList(),
                       onChanged: (v) => setDialogState(() => selectedCatForSub = v!),
                       decoration: const InputDecoration(labelText: 'اختر المجال', filled: true),
@@ -10401,7 +10662,7 @@ decoration: const InputDecoration(
                         Expanded(
                           child: TextField(
                             controller: newSubCtrl,
-                            style: const TextStyle(color: Colors.white),
+                            style:  TextStyle(color: HyAcademyPalette.textPrimary),
                             decoration: const InputDecoration(
                                 hintText: 'اسم التخصص الفرعي (مثل: تطبيقات موبايل)', filled: true),
                           ),
@@ -10409,7 +10670,7 @@ decoration: const InputDecoration(
                         const SizedBox(width: 8),
                         ElevatedButton(
                           style:
-                              ElevatedButton.styleFrom(backgroundColor: const Color(0xFFE52521)),
+                              ElevatedButton.styleFrom(backgroundColor: HyAcademyPalette.accent),
                           onPressed: () async {
                             final subName = newSubCtrl.text.trim();
                             if (subName.isEmpty) return;
@@ -10432,20 +10693,20 @@ decoration: const InputDecoration(
                       ],
                     ),
                   ],
-                  const Divider(color: Colors.white24, height: 24),
-                  const Text('المجالات والتخصصات الحالية:',
-                      style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                   Divider(color: HyAcademyPalette.divider, height: 24),
+                   Text('المجالات والتخصصات الحالية:',
+                      style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.bold)),
                   const SizedBox(height: 8),
                   ...trainingCategories.map((cat) {
                     final subs = trainingSubCategories[cat] ?? [];
                     return Card(
-                      color: const Color(0xFF1E1E28),
+                      color: HyAcademyPalette.card,
                       child: ExpansionTile(
                         title: Text(cat,
-                            style: const TextStyle(
-                                color: Colors.white, fontWeight: FontWeight.bold)),
+                            style:  TextStyle(
+                                color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                         trailing: IconButton(
-                          icon: const Icon(Icons.delete, color: Colors.redAccent),
+                          icon:  Icon(Icons.delete, color: HyAcademyPalette.error),
                           onPressed: () async {
                             final query = await FirebaseFirestore.instance
                                 .collection('training_categories')
@@ -10461,10 +10722,10 @@ decoration: const InputDecoration(
                         ),
                         children: subs
                             .map((s) => ListTile(
-                                  title: Text(s, style: const TextStyle(color: Colors.white70)),
+                                  title: Text(s, style:  TextStyle(color: HyAcademyPalette.textSecondary)),
                                   trailing: IconButton(
-                                    icon: const Icon(Icons.close,
-                                        color: Colors.redAccent, size: 16),
+                                    icon:  Icon(Icons.close,
+                                        color: HyAcademyPalette.error, size: 16),
                                     onPressed: () async {
                                       final query = await FirebaseFirestore.instance
                                           .collection('training_categories')
@@ -10613,7 +10874,7 @@ decoration: const InputDecoration(
       message:
           'تم إضافة دورة (${_trainingCourseTitleController.text.trim()}) في مجال ($_selectedTrainingCategory).',
       icon: Icons.work_rounded,
-      iconColor: const Color(0xFFE52521),
+      iconColor: HyAcademyPalette.accent,
     );
 
     _trainingCourseTitleController.clear();
@@ -10665,13 +10926,13 @@ class _LazyCourseCodeExpansionState extends State<_LazyCourseCodeExpansion> {
   Widget build(BuildContext context) {
     if (_expanded) _codesStream ??= widget.codesQuery.snapshots();
     return Card(
-      color: const Color(0xFF14141C),
+      color: HyAcademyPalette.surface,
       child: ExpansionTile(
         onExpansionChanged: (expanded) => setState(() => _expanded = expanded),
         title: Text(widget.courseTitle,
-            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-        subtitle: const Text('افتح لعرض الأكواد وإدارتها',
-            style: TextStyle(color: Colors.white60, fontSize: 11)),
+            style:  TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
+        subtitle:  Text('افتح لعرض الأكواد وإدارتها',
+            style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
         children: [
           Align(
             alignment: Alignment.centerRight,
@@ -10691,7 +10952,7 @@ class _LazyCourseCodeExpansionState extends State<_LazyCourseCodeExpansion> {
                   return Padding(
                     padding: const EdgeInsets.all(12),
                     child: Text('تعذر جلب الأكواد: ${codesSnapshot.error}',
-                        style: const TextStyle(color: Colors.orangeAccent)),
+                        style:  TextStyle(color: HyAcademyPalette.warning)),
                   );
                 }
                 if (!codesSnapshot.hasData) {
@@ -10714,15 +10975,15 @@ class _LazyCourseCodeExpansionState extends State<_LazyCourseCodeExpansion> {
                         alignment: Alignment.centerRight,
                         child: Text(
                           'متاحة: $available • مستعملة/معطلة: $usedOrDisabled • الإجمالي: ${codeDocs.length}',
-                          style: const TextStyle(color: Colors.white60, fontSize: 12),
+                          style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 12),
                         ),
                       ),
                     ),
                     if (codeDocs.isEmpty)
-                      const Padding(
+                       Padding(
                         padding: EdgeInsets.all(12),
                         child: Text('لا توجد أكواد مسجلة لهذا الكورس.',
-                            style: TextStyle(color: Colors.grey)),
+                            style: TextStyle(color: HyAcademyPalette.textMuted)),
                       ),
                     ...codeDocs.map((codeDoc) {
                       final data = codeDoc.data();
@@ -10736,16 +10997,16 @@ class _LazyCourseCodeExpansionState extends State<_LazyCourseCodeExpansion> {
                         dense: true,
                         title: Text((data['code'] ?? codeDoc.id).toString(),
                             style: TextStyle(
-                                color: isAvailable ? Colors.greenAccent : Colors.orangeAccent,
+                                color: isAvailable ? HyAcademyPalette.success : HyAcademyPalette.warning,
                                 fontWeight: FontWeight.bold)),
                         subtitle: Text(label,
-                            style: const TextStyle(color: Colors.white60, fontSize: 11)),
+                            style:  TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
                         trailing: Wrap(
                           spacing: 2,
                           children: [
                             IconButton(
                               tooltip: 'نسخ الكود',
-                              icon: const Icon(Icons.copy, color: Colors.white70),
+                              icon:  Icon(Icons.copy, color: HyAcademyPalette.textSecondary),
                               onPressed: () {
                                 final code = (data['code'] ?? codeDoc.id).toString();
                                 Clipboard.setData(ClipboardData(text: code));
@@ -10780,7 +11041,7 @@ class _LazyCourseCodeExpansionState extends State<_LazyCourseCodeExpansion> {
                               },
                               child: Text(isAvailable ? 'تعطيل' : 'إعادة إتاحة',
                                   style: TextStyle(
-                                      color: isAvailable ? Colors.redAccent : Colors.amberAccent)),
+                                      color: isAvailable ? HyAcademyPalette.error : HyAcademyPalette.accent)),
                             ),
                           ],
                         ),
