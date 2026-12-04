@@ -1,11 +1,10 @@
-
-name: Build HY Academy (Android APK & iOS)
+name: Build HY Academy (Android APK)
 
 on:
   push:
     branches:
       - main
-
+      - hy-academy
   workflow_dispatch:
 
 permissions:
@@ -44,7 +43,6 @@ jobs:
         uses: subosito/flutter-action@v2
         with:
           channel: stable
-          flutter-version: '3.47.5'
           cache: true
 
       - name: Show Flutter version
@@ -65,9 +63,11 @@ jobs:
       - name: Build Android APK
         env:
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
+          BUNNY_STREAM_API_KEY: ${{ secrets.BUNNY_STREAM_API_KEY }}
         run: |
           flutter build apk --release \
-            --dart-define="FIREBASE_ANDROID_APP_ID=${FIREBASE_ANDROID_APP_ID}"
+            --dart-define="FIREBASE_ANDROID_APP_ID=${FIREBASE_ANDROID_APP_ID}" \
+            --dart-define="BUNNY_STREAM_API_KEY=${BUNNY_STREAM_API_KEY}"
 
       - name: Verify APK exists
         run: |
@@ -83,40 +83,5 @@ jobs:
         with:
           name: HY-Academy-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-          if-no-files-found: error
-          retention-days: 14
-
-  build-ios:
-    name: Build iOS
-    runs-on: macos-latest
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up Flutter
-        uses: subosito/flutter-action@v2
-        with:
-          channel: stable
-          flutter-version: '3.47.5'
-          cache: true
-
-      - name: Show Flutter version
-        run: flutter --version
-
-      - name: Get Flutter dependencies
-        run: flutter pub get
-
-      - name: Generate Launcher Icons
-        run: dart run flutter_launcher_icons
-
-      - name: Build iOS Release
-        run: flutter build ios --release --no-codesign
-
-      - name: Upload iOS Files Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: HY-Academy-iOS
-          path: build/ios/iphoneos/Runner.app
           if-no-files-found: error
           retention-days: 14
