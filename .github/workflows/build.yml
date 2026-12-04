@@ -1,10 +1,10 @@
-name: Build HY Academy (Android APK)
+
+name: Build HY Academy (Android & iOS)
 
 on:
   push:
     branches:
       - main
-      - hy-academy
   workflow_dispatch:
 
 permissions:
@@ -28,10 +28,9 @@ jobs:
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
         run: |
           if [ -z "${FIREBASE_ANDROID_APP_ID:-}" ]; then
-            echo "::error::Add FIREBASE_ANDROID_APP_ID in GitHub repository secrets."
+            echo "::error::Add FIREBASE_ANDROID_APP_ID to GitHub Secrets."
             exit 1
           fi
-          echo "Firebase Android App ID is configured."
 
       - name: Set up Java JDK
         uses: actions/setup-java@v4
@@ -39,14 +38,18 @@ jobs:
           distribution: zulu
           java-version: '17'
 
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+          cache-cleanup: on-success
+
       - name: Set up Flutter
         uses: subosito/flutter-action@v2
         with:
           channel: stable
+          flutter-version: '3.47.5'
           cache: true
-
-      - name: Show Flutter version
-        run: flutter --version
 
       - name: Get Flutter dependencies
         run: flutter pub get
@@ -54,7 +57,7 @@ jobs:
       - name: Analyze Dart sources
         run: flutter analyze --no-fatal-infos --no-fatal-warnings
 
-      - name: Run Flutter tests
+      - name: Run tests
         run: flutter test
 
       - name: Generate Launcher Icons
@@ -63,25 +66,62 @@ jobs:
       - name: Build Android APK
         env:
           FIREBASE_ANDROID_APP_ID: ${{ secrets.FIREBASE_ANDROID_APP_ID }}
-          BUNNY_STREAM_API_KEY: ${{ secrets.BUNNY_STREAM_API_KEY }}
         run: |
           flutter build apk --release \
-            --dart-define="FIREBASE_ANDROID_APP_ID=${FIREBASE_ANDROID_APP_ID}" \
-            --dart-define="BUNNY_STREAM_API_KEY=${BUNNY_STREAM_API_KEY}"
+            --dart-define="FIREBASE_ANDROID_APP_ID=${FIREBASE_ANDROID_APP_ID}"
 
-      - name: Verify APK exists
+      - name: Verify APK
         run: |
-          APK_PATH="build/app/outputs/flutter-apk/app-release.apk"
-          if [ ! -f "$APK_PATH" ]; then
-            echo "::error::APK file was not generated."
-            exit 1
-          fi
-          ls -lh "$APK_PATH"
+          test -f build/app/outputs/flutter-apk/app-release.apk
+          ls -lh build/app/outputs/flutter-apk/app-release.apk
 
-      - name: Upload Android APK Artifact
+      - name: Upload Android APK
         uses: actions/upload-artifact@v4
         with:
           name: HY-Academy-Android-APK
           path: build/app/outputs/flutter-apk/app-release.apk
+          if-no-files-found: error
+          retention-days: 14
+
+  build-ios:
+    name: Build iOS
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java JDK
+        uses: actions/setup-java@v4
+        with:
+          distribution: zulu
+          java-version: '17'
+
+      - name: Set up Gradle dependency cache
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-provider: basic
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.47.5'
+          cache: true
+
+      - name: Get Flutter dependencies
+        run: flutter pub get
+
+      - name: Generate Launcher Icons
+        run: dart run flutter_launcher_icons
+
+      - name: Build iOS Release
+        run: flutter build ios --release --no-codesign
+
+      - name: Upload iOS Files
+        uses: actions/upload-artifact@v4
+        with:
+          name: HY-Academy-iOS
+          path: build/ios/iphoneos/Runner.app
           if-no-files-found: error
           retention-days: 14
