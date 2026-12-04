@@ -2,7 +2,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/foundation.dart';
@@ -33,6 +32,28 @@ class BunnyMediaMissingException implements Exception {
   String toString() => 'الفيديو لم يعد موجوداً على Bunny (HTTP $statusCode).';
 }
 
+
+class BunnyAdminInvocationException implements Exception {
+  const BunnyAdminInvocationException(
+    this.message, {
+    this.statusCode,
+    this.networkFailure = false,
+  });
+
+  final String message;
+  final int? statusCode;
+  final bool networkFailure;
+
+  bool get isTransient =>
+      networkFailure ||
+      statusCode == 408 ||
+      statusCode == 429 ||
+      (statusCode != null && statusCode! >= 500);
+
+  @override
+  String toString() => message;
+}
+
 /// Bunny Stream client. Administrative Bunny API operations are proxied
 /// through the authenticated Supabase Edge Function; video bytes still upload
 /// directly to Bunny over TUS using a short-lived server-generated signature.
@@ -45,8 +66,6 @@ class BunnyStreamService {
         ));
 
   final Dio _dio;
-  static const String _cdnHost = 'vz-24a7540d-e3b.b-cdn.net';
-  static const String _cdnTokenKey = String.fromEnvironment('BUNNY_CDN_TOKEN_AUTH_KEY');
   static const String _tusEndpoint = 'https://video.bunnycdn.com/tusupload';
   static const String _adminFunctionName = 'bunny-admin';
   static const int _chunkBytes = 4 * 1024 * 1024;
@@ -100,8 +119,49 @@ class BunnyStreamService {
       throw StateError('أعاد خادم Bunny استجابة غير متوقعة.');
     } catch (error) {
       if (error is StateError) rethrow;
-      throw StateError('تعذر تنفيذ طلب Bunny عبر Supabase: ${_readFunctionError(error)}');
+      final statusCode = _readFunctionStatusCode(error);
+      final message = _readFunctionError(error);
+      final lower = error.toString().toLowerCase();
+      final networkFailure = statusCode == null && <String>[
+        'socketexception',
+        'failed host lookup',
+        'connection refused',
+        'connection reset',
+        'connection aborted',
+        'network is unreachable',
+        'failed to fetch',
+        'xmlhttprequest error',
+        'timed out',
+        'timeout',
+        'clientexception',
+      ].any(lower.contains);
+      throw BunnyAdminInvocationException(
+        'تعذر تنفيذ طلب Bunny عبر Supabase: $message',
+        statusCode: statusCode,
+        networkFailure: networkFailure,
+      );
     }
+  }
+
+  int? _readFunctionStatusCode(Object error) {
+    try {
+      final dynamic value = error;
+      final dynamic status = value.status;
+      if (status is int) return status;
+      final dynamic statusCode = value.statusCode;
+      if (statusCode is int) return statusCode;
+      final dynamic details = value.details;
+      if (details is Map) {
+        final nested = details['status'] ?? details['statusCode'];
+        if (nested is int) return nested;
+        if (nested is String) return int.tryParse(nested);
+      }
+    } catch (_) {
+      // Some FunctionException versions expose different members.
+    }
+    final match = RegExp(r'(?:status|HTTP)[^0-9]{0,8}([1-5][0-9]{2})', caseSensitive: false)
+        .firstMatch(error.toString());
+    return match == null ? null : int.tryParse(match.group(1)!);
   }
 
   String _readFunctionError(Object error) {
@@ -417,7 +477,7 @@ class BunnyStreamService {
 
   Future<Uri> getPlaybackUrl(
     String videoGuid, {
-    Duration validity = const Duration(minutes: 20),
+    Duration validity = const Duration(hours: 2),
     String format = 'hls',
     String? userUid,
   }) async {
@@ -430,71 +490,45 @@ class BunnyStreamService {
     return details.url;
   }
 
-  /// Validates current Firestore ownership/subscription and returns a signed
-  /// Bunny URL plus a revision key. Cache playback must call this before using
-  /// old chunks so deleted/replaced videos cannot be served from stale cache.
+  /// Requests a short-lived, directory-scoped CDN URL from the secure
+  /// Supabase Edge Function. Neither the Bunny Stream API key nor the CDN
+  /// Token Authentication key is stored in this Flutter application.
   Future<BunnyPlaybackDetails> getPlaybackDetails(
     String videoGuid, {
-    Duration validity = const Duration(minutes: 20),
+    Duration validity = const Duration(hours: 2),
     String format = 'hls',
     String? userUid,
   }) async {
-    final user = _requireUser();
-    if (_cdnTokenKey.isEmpty) {
-      throw StateError('مفتاح Bunny CDN Token Authentication غير مضبوط باسم BUNNY_CDN_TOKEN_AUTH_KEY');
-    }
     final guid = videoGuid.trim();
-    final assetSnap = await _db.collection('video_assets').doc(guid).get();
-    if (!assetSnap.exists) {
-      throw StateError('هذا الفيديو حُذف أو لم يعد مسجلاً في Bunny.');
+    if (!RegExp(r'^[a-f0-9-]{20,80}$', caseSensitive: false).hasMatch(guid)) {
+      throw ArgumentError.value(videoGuid, 'videoGuid', 'معرّف فيديو غير صالح');
     }
-    final asset = assetSnap.data() ?? <String, dynamic>{};
-    if (asset['status'] == 'deleted' || asset['status'] == 'upload_failed') {
-      throw StateError('هذا الفيديو لم يعد متاحاً للمشاهدة.');
-    }
-    final section = (asset['section'] ?? '').toString();
-    final courseId = (asset['courseId'] ?? '').toString();
-    if (courseId.isEmpty || (section != 'university' && section != 'training')) {
-      throw StateError('بيانات ربط الفيديو بالكورس غير مكتملة');
-    }
-    final collection = section == 'training' ? 'training_courses' : 'courses';
-    final courseSnap = await _db.collection(collection).doc(courseId).get();
-    if (!courseSnap.exists) throw StateError('الكورس المرتبط بالفيديو غير موجود');
-    final course = courseSnap.data() ?? <String, dynamic>{};
-    final existsInCourse = (course['lectures'] as List? ?? []).any(
-      (item) => item is Map && (item['videoGuid'] ?? '').toString() == guid,
+    final normalizedFormat = format.toLowerCase() == 'mp4' ? 'mp4' : 'hls';
+    final seconds = validity.inSeconds.clamp(60, 3600).toInt();
+    final result = await _invokeBunnyAdmin(
+      'signPlaybackUrl',
+      payload: <String, dynamic>{
+        'videoGuid': guid,
+        'userUid': (userUid ?? _requireUser().uid).trim(),
+        'format': normalizedFormat,
+        'validitySeconds': seconds,
+      },
     );
-    if (!existsInCourse) throw StateError('الفيديو لم يعد جزءاً من هذا الكورس');
 
-    final userSnap = await _db.collection('users').doc(user.uid).get();
-    final userData = userSnap.data() ?? <String, dynamic>{};
-    final isAdmin = userSnap.exists && (userData['isAdmin'] == true || userData['role'] == 'admin');
-    if (!isAdmin) {
-      final unlocks = course['unlockedUsers'] as Map? ?? const {};
-      final unlock = unlocks[userUid ?? user.uid] ?? unlocks[user.uid];
-      if (!_isUnlockActive(unlock)) throw StateError('لا تملك اشتراكاً فعالاً في هذا الكورس');
+    final playbackUrl = Uri.tryParse((result['url'] ?? '').toString());
+    final checkUrl = Uri.tryParse((result['hlsCheckUrl'] ?? '').toString());
+    final revision = (result['cacheVersion'] ?? '').toString().trim();
+    if (playbackUrl == null || checkUrl == null || revision.isEmpty ||
+        playbackUrl.scheme != 'https' ||
+        playbackUrl.host != 'vz-24a7540d-e3b.b-cdn.net' ||
+        checkUrl.scheme != 'https' ||
+        checkUrl.host != 'vz-24a7540d-e3b.b-cdn.net') {
+      throw FormatException('أعاد خادم Bunny رابط تشغيل غير صالح.');
     }
 
-    final seconds = validity.inSeconds.clamp(60, 3600);
-    final pathPrefix = '/$guid/';
-    final expires = (DateTime.now().millisecondsSinceEpoch ~/ 1000) + seconds;
-    final tokenPath = Uri.encodeComponent(pathPrefix);
-    final signingData = 'token_path=$tokenPath';
-    final message = '$pathPrefix$expires$signingData';
-    final digest = Hmac(sha256, utf8.encode(_cdnTokenKey)).convert(utf8.encode(message)).bytes;
-    final token = 'HS256-${base64Url.encode(digest).replaceAll('=', '')}';
-    Uri signedUrl(String relativePath) => Uri.parse(
-          'https://$_cdnHost/bcdn_token=$token&expires=$expires&token_path=$tokenPath$pathPrefix$relativePath',
-        );
-    final revision = (asset['cacheVersion'] ??
-            asset['updatedAt'] ??
-            asset['uploadedAt'] ??
-            asset['createdAt'] ??
-            guid)
-        .toString();
     return BunnyPlaybackDetails(
-      url: signedUrl(format == 'mp4' ? 'play_720p.mp4' : 'playlist.m3u8'),
-      hlsCheckUrl: signedUrl('playlist.m3u8'),
+      url: playbackUrl,
+      hlsCheckUrl: checkUrl,
       cacheVersion: revision,
     );
   }
@@ -524,18 +558,6 @@ class BunnyStreamService {
       }
       rethrow;
     }
-  }
-
-  bool _isUnlockActive(dynamic value) {
-    if (value is! Map || value['disabled'] == true) return false;
-    final raw = value['activatedAt'];
-    DateTime? activated;
-    if (raw is Timestamp) activated = raw.toDate();
-    if (raw is DateTime) activated = raw;
-    if (raw is String) activated = DateTime.tryParse(raw);
-    if (activated == null) return true;
-    final days = int.tryParse((value['durationDays'] ?? 120).toString()) ?? 120;
-    return DateTime.now().isBefore(activated.add(Duration(days: days > 0 ? days : 120)));
   }
 
   Stream<Uint8List> _chunkStream(Stream<List<int>> source, int chunkSize) async* {

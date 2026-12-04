@@ -447,6 +447,20 @@ bool isSubscriptionActive(Map? unlockInfo, {int defaultDays = 120}) {
   return DateTime.now().isBefore(activatedDate.add(Duration(days: days)));
 }
 
+/// Android FLAG_SECURE policy:
+/// - Students are always protected.
+/// - The primary admin (adminPerms contains 'all') is never protected.
+/// - A sub-admin is protected unless the primary admin explicitly grants
+///   screenCaptureBypass in the sub-admin permission map.
+bool shouldProtectScreenCaptures({
+  required bool isAdmin,
+  List<String> adminPerms = const <String>[],
+}) {
+  if (!isAdmin) return true;
+  if (adminPerms.contains('all')) return false;
+  return !adminPerms.contains('screenCaptureBypass');
+}
+
 String _safeBrowserFileName(String title, String extension) {
   final safe = title.trim().replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001F]'), '_');
   final base = safe.isEmpty ? 'video' : safe;
@@ -3357,7 +3371,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 leading:  Icon(Icons.download_for_offline, color: HyAcademyPalette.accent),
                 title:  Text('المنزّلات', style: TextStyle(color: HyAcademyPalette.textPrimary, fontWeight: FontWeight.bold)),
                 subtitle:  Text('الفيديوهات وملفات PDF وبنوك الأسئلة دون إنترنت', style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 11)),
-                onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => HyOfflineDownloadsScreen(userUid: widget.userUid, isAdmin: widget.isAdmin))); },
+                onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => HyOfflineDownloadsScreen(userUid: widget.userUid, isAdmin: widget.isAdmin, adminPerms: widget.adminPerms))); },
               ),
             ],
           ),
@@ -5957,7 +5971,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
             tooltip: 'المحاضرات المحفوظة دون إنترنت',
             icon: const Icon(Icons.download_for_offline_outlined),
             onPressed: () => Navigator.push(context, MaterialPageRoute(
-              builder: (_) => HyOfflineDownloadsScreen(userUid: widget.userUid, isAdmin: widget.isAdmin),
+              builder: (_) => HyOfflineDownloadsScreen(userUid: widget.userUid, isAdmin: widget.isAdmin, adminPerms: widget.adminPerms),
             )),
           ),
           if (currentIndex > 0)
@@ -5987,7 +6001,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                       child: Center(child: Text('لم يتم رفع فيديو لهذه المحاضرة بعد',
                           textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.ivory))),
                     )
-                  : BunnyCourseVideoPlayer(key: ValueKey('video_${widget.collection}_${courseId}_$videoGuid'), section: mediaSection, courseId: courseId, courseTitle: (course['title'] ?? widget.course['title'] ?? '').toString(), videoGuid: videoGuid, title: title, userUid: widget.userUid, isAdmin: widget.isAdmin),
+                  : BunnyCourseVideoPlayer(key: ValueKey('video_${widget.collection}_${courseId}_$videoGuid'), section: mediaSection, courseId: courseId, courseTitle: (course['title'] ?? widget.course['title'] ?? '').toString(), videoGuid: videoGuid, title: title, userUid: widget.userUid, isAdmin: widget.isAdmin, adminPerms: widget.adminPerms),
             ),
             if (mediaSection == 'training') ...[
               const SizedBox(height: 8),
@@ -6115,6 +6129,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 class BunnyCourseVideoPlayer extends StatefulWidget {
   final String section, courseId, courseTitle, videoGuid, title, userUid;
   final bool isAdmin;
+  final List<String> adminPerms;
 
   const BunnyCourseVideoPlayer({
     super.key,
@@ -6125,6 +6140,7 @@ class BunnyCourseVideoPlayer extends StatefulWidget {
     required this.title,
     required this.userUid,
     required this.isAdmin,
+    this.adminPerms = const <String>[],
   });
 
   @override
@@ -6152,7 +6168,12 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        shouldProtectScreenCaptures(
+          isAdmin: widget.isAdmin,
+          adminPerms: widget.adminPerms,
+        )) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
@@ -6160,6 +6181,7 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
   }
 
   bool _isTransientNetworkFailure(Object error) {
+    if (error is BunnyAdminInvocationException) return error.isTransient;
     if (error is TimeoutException) return true;
     if (error is DioException) {
       final status = error.response?.statusCode;
@@ -6655,7 +6677,12 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
       if (filePath != null) unawaited(_offline.deletePlaybackTemp(filePath));
       if (progressive != null) unawaited(progressive.close());
     }
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        shouldProtectScreenCaptures(
+          isAdmin: widget.isAdmin,
+          adminPerms: widget.adminPerms,
+        )) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
@@ -6864,7 +6891,13 @@ class _BunnyFullscreenPage extends StatelessWidget {
 class HyOfflineDownloadsScreen extends StatefulWidget {
   final String userUid;
   final bool isAdmin;
-  const HyOfflineDownloadsScreen({super.key, required this.userUid, required this.isAdmin});
+  final List<String> adminPerms;
+  const HyOfflineDownloadsScreen({
+    super.key,
+    required this.userUid,
+    required this.isAdmin,
+    this.adminPerms = const <String>[],
+  });
 
   @override
   State<HyOfflineDownloadsScreen> createState() => _HyOfflineDownloadsScreenState();
@@ -6881,7 +6914,12 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        shouldProtectScreenCaptures(
+          isAdmin: widget.isAdmin,
+          adminPerms: widget.adminPerms,
+        )) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
@@ -6905,7 +6943,12 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
 
   @override
   void dispose() {
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        shouldProtectScreenCaptures(
+          isAdmin: widget.isAdmin,
+          adminPerms: widget.adminPerms,
+        )) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
@@ -7056,6 +7099,10 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
             documents: _documents,
             userUid: widget.userUid,
             documentId: (item['id'] ?? '').toString(),
+            protectScreenCapture: shouldProtectScreenCaptures(
+              isAdmin: widget.isAdmin,
+              adminPerms: widget.adminPerms,
+            ),
           ),
         ),
       );
@@ -7165,6 +7212,10 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
                           videos: videos,
                           userUid: widget.userUid,
                           isAdmin: widget.isAdmin,
+                          protectScreenCapture: shouldProtectScreenCaptures(
+                            isAdmin: widget.isAdmin,
+                            adminPerms: widget.adminPerms,
+                          ),
                           offline: _offline,
                         ),
                       ),
@@ -7399,6 +7450,7 @@ class HySecurePdfViewer extends StatefulWidget {
   final OfflineDocumentService documents;
   final String userUid;
   final String documentId;
+  final bool protectScreenCapture;
 
   const HySecurePdfViewer({
     super.key,
@@ -7407,6 +7459,7 @@ class HySecurePdfViewer extends StatefulWidget {
     required this.documents,
     required this.userUid,
     required this.documentId,
+    this.protectScreenCapture = true,
   });
 
   @override
@@ -7419,6 +7472,11 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   late final PageController _pageController;
   final Map<int, Future<Uint8List>> _pageCache = <int, Future<Uint8List>>{};
   final Map<int, Future<Size>> _pageSizeCache = <int, Future<Size>>{};
+  final Map<int, TransformationController> _zoomControllers =
+      <int, TransformationController>{};
+  final Map<int, VoidCallback> _zoomControllerListeners = <int, VoidCallback>{};
+  Size _pageViewportSize = Size.zero;
+  double _activeZoomScale = 1.0;
   final Map<int, List<_PdfReaderStroke>> _strokes = <int, List<_PdfReaderStroke>>{};
   final Set<int> _bookmarkedPages = <int>{};
   final List<Offset> _activePoints = <Offset>[];
@@ -7433,7 +7491,9 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   void initState() {
     super.initState();
     _pageController = PageController();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        widget.protectScreenCapture) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
@@ -7564,11 +7624,64 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
     });
   }
 
+  TransformationController _zoomControllerFor(int pageIndex) {
+    final existing = _zoomControllers[pageIndex];
+    if (existing != null) return existing;
+
+    final controller = TransformationController();
+    void listener() {
+      if (!mounted || pageIndex != _currentPage) return;
+      final scale = controller.value.getMaxScaleOnAxis().clamp(1.0, 6.0).toDouble();
+      if ((_activeZoomScale - scale).abs() >= 0.02) {
+        setState(() => _activeZoomScale = scale);
+      }
+    }
+    controller.addListener(listener);
+    _zoomControllers[pageIndex] = controller;
+    _zoomControllerListeners[pageIndex] = listener;
+    return controller;
+  }
+
+  void _changeZoom(double delta) {
+    _setZoomScale(_activeZoomScale + delta);
+  }
+
+  void _setZoomScale(double requestedScale) {
+    if (_tool != _PdfReaderTool.browse) {
+      setState(() {
+        _tool = _PdfReaderTool.browse;
+        _activePoints.clear();
+      });
+    }
+    final controller = _zoomControllerFor(_currentPage);
+    final matrix = controller.value;
+    final currentScale = matrix.getMaxScaleOnAxis().clamp(1.0, 6.0).toDouble();
+    final nextScale = requestedScale.clamp(1.0, 6.0).toDouble();
+    if ((nextScale - currentScale).abs() < 0.001) return;
+
+    // Keep the visual centre stable while changing zoom from the slider/buttons.
+    final translation = matrix.getTranslation();
+    final center = Offset(_pageViewportSize.width / 2, _pageViewportSize.height / 2);
+    final factor = nextScale / currentScale;
+    final nextX = center.dx - (center.dx - translation.x) * factor;
+    final nextY = center.dy - (center.dy - translation.y) * factor;
+    controller.value = Matrix4.identity()
+      ..translate(nextX, nextY)
+      ..scale(nextScale);
+  }
+
+  void _resetZoom() {
+    final controller = _zoomControllerFor(_currentPage);
+    controller.value = Matrix4.identity();
+  }
+
   void _onPageChanged(int page) {
+    final nextScale = _zoomControllers[page]?.value.getMaxScaleOnAxis() ?? 1.0;
     setState(() {
       _activePoints.clear();
       _activeStrokePage = page;
       _currentPage = page;
+      _activeZoomScale = nextScale.clamp(1.0, 6.0).toDouble();
       _pageCache.removeWhere((index, _) => (index - page).abs() > 2);
       _pageSizeCache.removeWhere((index, _) => (index - page).abs() > 3);
     });
@@ -7705,9 +7818,15 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
                   alignment: Alignment.center,
                   child: _tool == _PdfReaderTool.browse
                       ? InteractiveViewer(
+                          transformationController: _zoomControllerFor(pageIndex),
                           minScale: 1,
-                          maxScale: 5,
-                          boundaryMargin: const EdgeInsets.all(24),
+                          maxScale: 6,
+                          boundaryMargin: const EdgeInsets.all(280),
+                          alignment: Alignment.center,
+                          // At fit scale, vertical drags belong to PageView.
+                          // Once zoomed, InteractiveViewer owns the drag for panning.
+                          panEnabled: _activeZoomScale > 1.01,
+                          scaleEnabled: true,
                           clipBehavior: Clip.hardEdge,
                           child: pageContent,
                         )
@@ -7726,7 +7845,16 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
     _saveDebounce?.cancel();
     unawaited(_saveReaderStateNow());
     _pageController.dispose();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    for (final entry in _zoomControllers.entries) {
+      final listener = _zoomControllerListeners[entry.key];
+      if (listener != null) entry.value.removeListener(listener);
+      entry.value.dispose();
+    }
+    _zoomControllers.clear();
+    _zoomControllerListeners.clear();
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        widget.protectScreenCapture) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
@@ -7752,10 +7880,11 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
                 color: HyAcademyPalette.accent,
               ),
             ),
-            Padding(
-              padding: const EdgeInsetsDirectional.only(end: 8),
-              child: Icon(Icons.lock_outline, color: HyAcademyPalette.success),
-            ),
+            if (widget.protectScreenCapture)
+              Padding(
+                padding: const EdgeInsetsDirectional.only(end: 8),
+                child: Icon(Icons.lock_outline, color: HyAcademyPalette.success),
+              ),
           ],
         ),
         body: FutureBuilder<int>(
@@ -7781,44 +7910,103 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
               children: [
                 Container(
                   width: double.infinity,
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+                  padding: const EdgeInsetsDirectional.fromSTEB(8, 4, 8, 7),
                   color: HyAcademyPalette.surface,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Row(
-                      children: [
-                        _readerToolButton(_PdfReaderTool.browse, Icons.pan_tool_alt_outlined, 'تكبير وتحريك'),
-                        _readerToolButton(_PdfReaderTool.pen, Icons.draw_outlined, 'القلم'),
-                        _readerToolButton(_PdfReaderTool.highlight, Icons.border_color_outlined, 'تمييز'),
-                        IconButton(
-                          tooltip: 'تراجع عن آخر رسم في الصفحة',
-                          onPressed: _undoCurrentPage,
-                          icon: Icon(Icons.undo_rounded, color: HyAcademyPalette.textSecondary),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Row(
+                          children: [
+                            _readerToolButton(_PdfReaderTool.browse, Icons.pan_tool_alt_outlined, 'التصفح والتكبير'),
+                            _readerToolButton(_PdfReaderTool.pen, Icons.draw_outlined, 'القلم'),
+                            _readerToolButton(_PdfReaderTool.highlight, Icons.border_color_outlined, 'تمييز'),
+                            IconButton(
+                              tooltip: 'تراجع عن آخر رسم في الصفحة',
+                              onPressed: _undoCurrentPage,
+                              icon: Icon(Icons.undo_rounded, color: HyAcademyPalette.textSecondary),
+                            ),
+                            IconButton(
+                              tooltip: 'علامة مرجعية للصفحة الحالية',
+                              onPressed: _toggleBookmark,
+                              icon: Icon(
+                                _bookmarkedPages.contains(_currentPage)
+                                    ? Icons.bookmark_added_rounded
+                                    : Icons.bookmark_add_outlined,
+                                color: HyAcademyPalette.accent,
+                              ),
+                            ),
+                          ],
                         ),
-                        IconButton(
-                          tooltip: 'علامة مرجعية للصفحة الحالية',
-                          onPressed: _toggleBookmark,
-                          icon: Icon(
-                            _bookmarkedPages.contains(_currentPage)
-                                ? Icons.bookmark_added_rounded
-                                : Icons.bookmark_add_outlined,
-                            color: HyAcademyPalette.accent,
+                      ),
+                      Row(
+                        children: [
+                          IconButton(
+                            tooltip: 'تصغير',
+                            onPressed: _activeZoomScale > 1.0 ? () => _changeZoom(-0.25) : null,
+                            icon: Icon(Icons.remove_circle_outline, color: HyAcademyPalette.textSecondary),
                           ),
+                          Expanded(
+                            child: Slider(
+                              value: _activeZoomScale.clamp(1.0, 6.0).toDouble(),
+                              min: 1.0,
+                              max: 6.0,
+                              divisions: 20,
+                              activeColor: HyAcademyPalette.accent,
+                              inactiveColor: HyAcademyPalette.divider,
+                              onChanged: _setZoomScale,
+                            ),
+                          ),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              '${(_activeZoomScale * 100).round()}%',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: HyAcademyPalette.accent,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ),
+                          IconButton(
+                            tooltip: 'تكبير',
+                            onPressed: _activeZoomScale < 6.0 ? () => _changeZoom(0.25) : null,
+                            icon: Icon(Icons.add_circle_outline, color: HyAcademyPalette.accent),
+                          ),
+                          IconButton(
+                            tooltip: 'ملاءمة الصفحة من جديد',
+                            onPressed: _resetZoom,
+                            icon: Icon(Icons.fit_screen_rounded, color: HyAcademyPalette.textSecondary),
+                          ),
+                        ],
+                      ),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Text(
+                          'قرّب إصبعين على الصفحة للتكبير، واسحبها للتحريك. استخدم الشريط لضبط الزوم بدقة.',
+                          style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 10),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
                 ),
                 Expanded(
-                  child: PageView.builder(
-                    controller: _pageController,
-                    scrollDirection: Axis.vertical,
-                    physics: _tool == _PdfReaderTool.browse
-                        ? const PageScrollPhysics()
-                        : const NeverScrollableScrollPhysics(),
-                    itemCount: count,
-                    onPageChanged: _onPageChanged,
-                    itemBuilder: (context, index) => _buildPage(index),
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      _pageViewportSize = Size(constraints.maxWidth, constraints.maxHeight);
+                      return PageView.builder(
+                        controller: _pageController,
+                        scrollDirection: Axis.vertical,
+                        physics: _tool == _PdfReaderTool.browse && _activeZoomScale <= 1.01
+                            ? const PageScrollPhysics()
+                            : const NeverScrollableScrollPhysics(),
+                        itemCount: count,
+                        onPageChanged: _onPageChanged,
+                        itemBuilder: (context, index) => _buildPage(index),
+                      );
+                    },
                   ),
                 ),
                 SafeArea(
@@ -7890,6 +8078,7 @@ class _OfflineCourseVideosScreen extends StatefulWidget {
   final List<Map<String, dynamic>> videos;
   final String userUid;
   final bool isAdmin;
+  final bool protectScreenCapture;
   final OfflineVideoService offline;
   const _OfflineCourseVideosScreen({
     required this.courseTitle,
@@ -7897,6 +8086,7 @@ class _OfflineCourseVideosScreen extends StatefulWidget {
     required this.videos,
     required this.userUid,
     required this.isAdmin,
+    required this.protectScreenCapture,
     required this.offline,
   });
 
@@ -7938,6 +8128,7 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
       filePath: tempPath,
       title: (item['title'] ?? 'فيديو').toString(),
       offline: widget.offline,
+      protectScreenCapture: widget.protectScreenCapture,
     )));
   }
 
@@ -8003,7 +8194,13 @@ class _OfflineVideoPage extends StatefulWidget {
   final String filePath;
   final String title;
   final OfflineVideoService offline;
-  const _OfflineVideoPage({required this.filePath, required this.title, required this.offline});
+  final bool protectScreenCapture;
+  const _OfflineVideoPage({
+    required this.filePath,
+    required this.title,
+    required this.offline,
+    required this.protectScreenCapture,
+  });
   @override
   State<_OfflineVideoPage> createState() => _OfflineVideoPageState();
 }
@@ -8014,7 +8211,9 @@ class _OfflineVideoPageState extends State<_OfflineVideoPage> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        widget.protectScreenCapture) {
       const MethodChannel('hy_academy/video_security').invokeMethod('secure', {'enabled': true});
     }
     _controller.initialize().then((_) {
@@ -8025,7 +8224,9 @@ class _OfflineVideoPageState extends State<_OfflineVideoPage> {
   @override
   void dispose() {
     _controller.dispose().whenComplete(() => widget.offline.deletePlaybackTemp(widget.filePath));
-    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    if (!kIsWeb &&
+        defaultTargetPlatform == TargetPlatform.android &&
+        widget.protectScreenCapture) {
       const MethodChannel('hy_academy/video_security').invokeMethod('secure', {'enabled': false});
     }
     super.dispose();
@@ -9443,6 +9644,7 @@ final _courseTitleController = TextEditingController();
   bool permNotif = true;
   bool permTrainingCourses = true;
   bool permTrainingCodes = true;
+  bool permScreenCaptureBypass = false;
 
   Stream<QuerySnapshot<Map<String, dynamic>>> get _salesLogStream =>
       _salesLogStreamCache ??= FirebaseFirestore.instance
@@ -12625,6 +12827,14 @@ decoration: const InputDecoration(
                   value: permNotif,
                   activeColor: HyAcademyPalette.accent,
                   onChanged: (v) => setSubState(() => permNotif = v!)),
+              CheckboxListTile(
+                  title: Text('السماح للمشرف بالتقاط الشاشة وتسجيلها',
+                      style: TextStyle(color: HyAcademyPalette.textSecondary)),
+                  subtitle: Text('عند التفعيل، تُعطّل حماية الشاشة لهذا المشرف فقط، ويسري التغيير بعد تسجيل دخوله مجدداً.',
+                      style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
+                  value: permScreenCaptureBypass,
+                  activeColor: HyAcademyPalette.accent,
+                  onChanged: (v) => setSubState(() => permScreenCaptureBypass = v == true)),
               const SizedBox(height: 16),
               ElevatedButton(
                 onPressed: () async {
@@ -12672,6 +12882,7 @@ decoration: const InputDecoration(
                       'ads': permAds,
                       'whatsapp': permWhatsapp,
                       'notif': permNotif,
+                      'screenCaptureBypass': permScreenCaptureBypass,
                     };
                     final moderatorRef = await FirebaseFirestore.instance
                         .collection('sub_admins')
@@ -12706,6 +12917,7 @@ decoration: const InputDecoration(
                     nameCtrl.clear();
                     passCtrl.clear();
                     if (!context.mounted) return;
+                    setSubState(() => permScreenCaptureBypass = false);
                     ScaffoldMessenger.of(context).showSnackBar(
                       const SnackBar(
                         content: Text('تم إنشاء حساب المشرف وربطه بـ Firebase. يستطيع الدخول مباشرة بالرقم وكلمة المرور المحددين. ✅'),
@@ -12733,41 +12945,78 @@ decoration: const InputDecoration(
                     children: snapshot.data!.docs.map((doc) {
                       var s = doc.data() as Map<String, dynamic>;
                       bool isActive = s['isActive'] ?? true;
+                      final moderatorPermissions =
+                          (s['permissions'] as Map?)?.cast<String, dynamic>() ??
+                              <String, dynamic>{};
+                      final canBypassScreenProtection =
+                          moderatorPermissions['screenCaptureBypass'] == true;
                       return Card(
                         color: HyAcademyPalette.surface,
-                        child: ListTile(
-                          title: Text('${s['name']} (${s['phone']})',
-                              style:  TextStyle(color: HyAcademyPalette.textPrimary)),
-                          subtitle: Text(
-                            (s['authEmail'] ?? '').toString().isNotEmpty
-                                ? 'تم ربط حساب Firebase'
-                                : 'بانتظار أول تسجيل دخول للمشرف',
-                            style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12),
-                          ),
-                          trailing: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Switch(
-                                value: isActive,
-                                activeThumbColor: HyAcademyPalette.success,
-                                onChanged: (val) async {
-                                  await FirebaseFirestore.instance
-                                      .collection('sub_admins')
-                                      .doc(doc.id)
-                                      .update({'isActive': val});
-                                },
+                        child: Column(
+                          children: [
+                            ListTile(
+                              title: Text('${s['name']} (${s['phone']})',
+                                  style: TextStyle(color: HyAcademyPalette.textPrimary)),
+                              subtitle: Text(
+                                (s['authEmail'] ?? '').toString().isNotEmpty
+                                    ? 'تم ربط حساب Firebase'
+                                    : 'بانتظار أول تسجيل دخول للمشرف',
+                                style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 12),
                               ),
-                              IconButton(
-                                icon:  Icon(Icons.delete, color: HyAcademyPalette.error),
-                                onPressed: () async {
-                                  await FirebaseFirestore.instance
-                                      .collection('sub_admins')
-                                      .doc(doc.id)
-                                      .delete();
-                                },
+                              trailing: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Switch(
+                                    value: isActive,
+                                    activeThumbColor: HyAcademyPalette.success,
+                                    onChanged: (val) async {
+                                      await FirebaseFirestore.instance
+                                          .collection('sub_admins')
+                                          .doc(doc.id)
+                                          .update({'isActive': val});
+                                    },
+                                  ),
+                                  IconButton(
+                                    icon: Icon(Icons.delete, color: HyAcademyPalette.error),
+                                    onPressed: () async {
+                                      await FirebaseFirestore.instance
+                                          .collection('sub_admins')
+                                          .doc(doc.id)
+                                          .delete();
+                                    },
+                                  ),
+                                ],
                               ),
-                            ],
-                          ),
+                            ),
+                            SwitchListTile(
+                              dense: true,
+                              activeColor: HyAcademyPalette.accent,
+                              value: canBypassScreenProtection,
+                              title: Text(
+                                'السماح بالتقاط الشاشة وتسجيلها لهذا المشرف',
+                                style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 13),
+                              ),
+                              subtitle: Text(
+                                canBypassScreenProtection
+                                    ? 'الحماية معطّلة لهذا المشرف.'
+                                    : 'الحماية مفعّلة لهذا المشرف مثل الطلاب. يسري تغيير الصلاحية بعد تسجيل دخوله مجدداً.',
+                                style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
+                              ),
+                              onChanged: (value) async {
+                                try {
+                                  await doc.reference.update({
+                                    'permissions.screenCaptureBypass': value,
+                                  });
+                                } catch (error) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text('تعذر تحديث صلاحية الشاشة: $error')),
+                                    );
+                                  }
+                                }
+                              },
+                            ),
+                          ],
                         ),
                       );
                     }).toList(),

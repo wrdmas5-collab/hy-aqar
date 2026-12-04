@@ -30,7 +30,7 @@
 
 ## 5) تنبيه أمني مهم
 
-مفتاح Bunny Stream API محفوظ الآن في Supabase Edge Function Secret ويُستخدم داخل `bunny-admin` فقط. لا تعِد إضافته إلى `--dart-define` أو ملفات Web/Android. يبقى `BUNNY_CDN_TOKEN_AUTH_KEY` مفتاحاً مختلفاً، والخدمة الحالية ما زالت تستخدمه لتوقيع روابط التشغيل على العميل حتى يُنقل في ترحيل مستقل.
+مفتاح Bunny Stream API ومفتاح CDN Token Authentication محفوظان في Supabase Edge Function Secrets ويُستخدمان داخل `bunny-admin` فقط. لا تعِد إضافتهما إلى `--dart-define` أو ملفات Web/Android. يطلب Flutter رابط تشغيل موقّعاً قصير الصلاحية من `bunny-admin` بعد إرسال Firebase ID Token؛ ولا ينفّذ توقيع CDN محلياً.
 
 ## 6) البناء والتحقق
 

@@ -140,9 +140,27 @@
 - إضافة مصدر الدالة إلى `supabase/functions/bunny-admin/index.ts` وإعداد `verify_jwt = false` لهذه الدالة فقط في `supabase/config.toml`؛ التحقق الفعلي من Firebase داخل الدالة.
 - تحديث `BUNNY_DIRECT_SETUP_AR.md` و`WEB_ANDROID_COMPATIBILITY_AR.md`، وإزالة Stream API Key من ملف المثال `bunny_keys.example.json`.
 - لم تتغير إعدادات Supabase Storage أو bucket `images` أو روابط صور المتجر والإعلانات.
-- مفتاح `BUNNY_CDN_TOKEN_AUTH_KEY` منفصل عن Stream API Key، وما زالت خدمة تشغيل الفيديو الحالية تستخدمه محلياً؛ لم يُنقل بعد إلى Edge Function.
+- نقل توقيع روابط تشغيل Bunny إلى إجراء `signPlaybackUrl` في `bunny-admin`: يجب أن يكون `BUNNY_CDN_TOKEN_AUTH_KEY` محفوظاً كسِر منفصل في Supabase Edge Function Secrets، ولا يعود إلى إعدادات بناء Flutter.
 
 
 ### إصلاح تعارض اسم User بعد ربط Supabase Bunny
 - في `lib/services/bunny_stream_service.dart` تم تعديل استيراد `supabase_flutter` إلى `hide User` حتى يبقى النوع `User` مأخوذاً من `firebase_auth` فقط.
 - لم تتغير طريقة استدعاء Supabase Edge Functions أو تهيئة Storage الخاصة بالصور.
+
+
+## تحسين PDF، سياسة حماية الشاشة، وترحيل CDN Token Auth إلى Supabase
+
+- `lib/main.dart`
+  - إضافة شريط زوم ظاهر أسفل أدوات القلم: تصغير، شريط دقيق 100–600%، نسبة التكبير، تكبير، وإعادة ملاءمة الصفحة.
+  - دعم التكبير بالإصبعين والتحريك عند التكبير مع الإبقاء على التقليب العمودي وأزرار التنقل بين الصفحات.
+  - إخفاء رمز قفل PDF للأدمن الذي لديه استثناء حماية الشاشة.
+  - الطالب يبقى محمياً؛ الأدمن الأساسي (صلاحية `all`) مستثنى دائماً؛ والمشرف الفرعي يحصل على الاستثناء فقط عبر `permissions.screenCaptureBypass` من لوحة الأدمن. أُضيف مفتاح إنشاء وتعديل للمشرفين الحاليين.
+  - تطبيق التغيير للمشرف بعد تسجيل الخروج والدخول مجدداً.
+- `lib/services/bunny_stream_service.dart`
+  - لم يعد يقرأ `BUNNY_CDN_TOKEN_AUTH_KEY` من التطبيق؛ يطلب `signPlaybackUrl` من Edge Function.
+  - رفع مدة رابط التشغيل الافتراضية إلى ساعتين لتقليل احتمال انتهاء صلاحية الرابط خلال الدروس الطويلة.
+- `supabase/functions/bunny-admin/index.ts`
+  - إضافة/استخدام إجراء `signPlaybackUrl`: يتحقق من سجل الفيديو وارتباطه بمحاضرة منشورة واشتراك الطالب أو صلاحية الأدمن/المشرف، ثم يوقّع URL باستخدام `BUNNY_CDN_TOKEN_AUTH_KEY` من Supabase Secrets.
+  - مدة الصلاحية الافتراضية ساعتان والحد الأعلى ست ساعات.
+- لم تتغير إعدادات Supabase Storage أو Bucket الصور أو كود رفع/عرض صور التطبيق.
+- يلزم إضافة Secret `BUNNY_CDN_TOKEN_AUTH_KEY` من Pull Zone Token Authentication ثم Deploy updates للدالة قبل اختبار تشغيل الفيديو.

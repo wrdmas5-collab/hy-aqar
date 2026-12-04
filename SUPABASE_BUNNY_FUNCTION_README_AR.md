@@ -6,12 +6,14 @@
 - `createUpload`: يتحقق من Firebase Admin/صلاحية المشرف، ينشئ سجل فيديو في Bunny، ويعيد تصريح TUS مؤقتاً. بايتات الفيديو تُرفع من Flutter مباشرة إلى Bunny، ولا تمر عبر Supabase Storage.
 - `deleteVideo`: يتحقق من الصلاحية ثم يحذف الفيديو من Bunny.
 - `checkVideo`: يتحقق من وجود الفيديو وحالته في Bunny.
+- `signPlaybackUrl`: يتحقق من ارتباط الفيديو بمحاضرة منشورة واشتراك الطالب أو صلاحية الإدارة، ثم يصدر رابط تشغيل CDN موقّعاً قصير الصلاحية.
 
 ## أسرار Supabase المطلوبة
 - `BUNNY_STREAM_API_KEY` (مطلوب، ويجب أن يبقى في Supabase Secrets فقط).
+- `BUNNY_CDN_TOKEN_AUTH_KEY` (مطلوب لتوقيع روابط تشغيل CDN؛ يؤخذ من Token Authentication في Pull Zone المرتبطة بمكتبة Stream).
 - `BUNNY_STREAM_LIBRARY_ID` أو `BUNNY_LIBRARY_ID` (اختياري؛ الافتراضي `828001`).
 
-لا تضع `BUNNY_STREAM_API_KEY` في Flutter أو داخل هذا الملف.
+لا تضع `BUNNY_STREAM_API_KEY` أو `BUNNY_CDN_TOKEN_AUTH_KEY` في Flutter أو داخل هذا الملف أو GitHub Actions. أضفهما فقط من Supabase → Edge Functions → Secrets.
 
 ## إعداد الدالة
 1. افتح Supabase → Edge Functions → bunny-admin → Code.

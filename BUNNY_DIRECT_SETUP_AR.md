@@ -14,14 +14,15 @@
 يجب أن يوجد السر التالي:
 
 - `BUNNY_STREAM_API_KEY`: مفتاح Stream API الخاص بمكتبة Bunny نفسها. يبقى على الخادم ولا يُضمَّن في Flutter أو APK أو ملفات Web.
+- `BUNNY_CDN_TOKEN_AUTH_KEY`: مفتاح Token Authentication الخاص بـ Pull Zone المرتبطة بـ Bunny Stream. يُستخدم على الخادم لتوقيع روابط التشغيل المباشر وHLS؛ لا تضعه في Flutter أو GitHub أو `--dart-define`.
 
 معرّف مكتبة Stream مضبوط افتراضياً في Edge Function على `828001`. يمكن تغييره من أسرار Supabase باستخدام `BUNNY_STREAM_LIBRARY_ID` أو `BUNNY_LIBRARY_ID` دون وضع مفتاح API في التطبيق.
 
 ### داخل Flutter
 
-- لا تستخدم `BUNNY_STREAM_API_KEY` ولا تمرره في `--dart-define` أو `--dart-define-from-file`.
-- `BUNNY_CDN_TOKEN_AUTH_KEY` مفتاح مختلف عن Stream API Key؛ تستخدمه النسخة الحالية لتوقيع روابط تشغيل CDN محلياً إذا كانت ميزة Token Authentication مفعّلة. لم تنقله هذه الإضافة إلى الخادم، فلا تحذفه من إعدادات البناء الحالية قبل تنفيذ ترحيل منفصل لتوقيع روابط التشغيل.
-- `BUNNY_STREAM_LIBRARY_ID` لم يعد مطلوباً لتنفيذ الرفع والحذف من Flutter؛ الخادم هو مصدر Library ID لتصاريح TUS.
+- لا تستخدم `BUNNY_STREAM_API_KEY` أو `BUNNY_CDN_TOKEN_AUTH_KEY` ولا تمررهما في `--dart-define` أو `--dart-define-from-file`.
+- يحصل التطبيق على تصريح TUS المؤقت ورابط CDN الموقّع من Edge Function. لم تعد خدمة Flutter توقّع روابط التشغيل محلياً.
+- `BUNNY_STREAM_LIBRARY_ID` لم يعد مطلوباً لتنفيذ الرفع والحذف أو إصدار روابط التشغيل من Flutter؛ الخادم هو مصدر Library ID.
 
 ## إعداد Edge Function
 
@@ -41,6 +42,7 @@ verify_jwt = false
 - `createUpload`: إنشاء سجل الفيديو في Bunny وإرجاع `videoId` و`libraryId` و`expirationTime` و`signature` و`tusEndpoint` لتوقيع TUS مؤقت.
 - `deleteVideo`: حذف الفيديو من Bunny بعد التحقق من الأدمن وصلاحية القسم.
 - `checkVideo`: التحقق من وجود فيديو مسجل في `video_assets` وحالته في Bunny.
+- `signPlaybackUrl`: التحقق من سجل الفيديو وربطه بمحاضرة منشورة واشتراك الطالب الفعّال أو صلاحية الأدمن، ثم إصدار رابط CDN مؤقت موقّع.
 
 صلاحيات المشرف الفرعي المطابقة لكود HY Academy:
 
@@ -67,7 +69,7 @@ verify_jwt = false
 
 ## CDN Token Authentication
 
-`BUNNY_CDN_TOKEN_AUTH_KEY` ليس `BUNNY_STREAM_API_KEY`. تشغيل الفيديو في الخدمة الحالية ما زال يوقّع روابط CDN باستخدام هذا المفتاح من إعداد بناء Flutter. لذلك يظل قابلاً للاستخراج إذا ضُمّن في APK/Web. يمكن نقله إلى Secret Manager في Supabase في مرحلة مستقلة بإضافة إجراء إصدار رابط تشغيل موقّع والتحقق من اشتراك الطالب على الخادم؛ لا تخلط المفتاحين ولا تستبدل أحدهما بالآخر.
+`BUNNY_CDN_TOKEN_AUTH_KEY` ليس `BUNNY_STREAM_API_KEY`. يجب إضافته كسِر منفصل في Supabase → Edge Functions → Secrets. خذ قيمته من إعدادات Token Authentication في Pull Zone المرتبطة بالمضيف `vz-24a7540d-e3b.b-cdn.net`، ولا ترسلها في المحادثة. تقوم عملية `signPlaybackUrl` بتوقيع الرابط داخل الخادم فقط، وتتحقق من أن الفيديو ما زال مرتبطاً بمحاضرة وأن اشتراك الطالب فعال أو أن المستخدم أدمن/مشرف مخوّل. إذا ظهر خطأ بأن السر غير موجود، أضفه ثم أعد Deploy updates للدالة.
 
 ## البناء والاختبار
 

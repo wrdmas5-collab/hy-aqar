@@ -12,8 +12,9 @@ import { createRemoteJWKSet, jwtVerify } from "npm:jose@5.9.6";
  *   lived TUS signature returned by createUpload. They do not pass through
  *   Supabase Storage or this function.
  *
- * Required Supabase secret:
+ * Required Supabase secrets:
  *   BUNNY_STREAM_API_KEY
+ *   BUNNY_CDN_TOKEN_AUTH_KEY
  *
  * Optional Supabase secrets:
  *   BUNNY_STREAM_LIBRARY_ID (preferred) or BUNNY_LIBRARY_ID
@@ -31,6 +32,9 @@ const BUNNY_LIBRARY_ID =
   "828001";
 
 const BUNNY_API_KEY = Deno.env.get("BUNNY_STREAM_API_KEY")?.trim() ?? "";
+const BUNNY_CDN_TOKEN_AUTH_KEY =
+  Deno.env.get("BUNNY_CDN_TOKEN_AUTH_KEY")?.trim() ?? "";
+const BUNNY_CDN_HOST = "vz-24a7540d-e3b.b-cdn.net";
 
 const FIREBASE_JWKS = createRemoteJWKSet(
   new URL(
@@ -486,6 +490,238 @@ async function checkVideo(
   };
 }
 
+
+function firestoreValueString(value: any): string {
+  if (!value || typeof value !== "object") return "";
+  if (typeof value.stringValue === "string") return value.stringValue.trim();
+  if (typeof value.timestampValue === "string") return value.timestampValue;
+  if (typeof value.integerValue === "string") return value.integerValue;
+  if (typeof value.doubleValue === "number") return String(value.doubleValue);
+  return "";
+}
+
+function firestoreMapFields(value: any): Record<string, any> {
+  return value?.mapValue?.fields ?? {};
+}
+
+function isFirestoreUnlockActive(unlockValue: any): boolean {
+  if (!unlockValue || typeof unlockValue !== "object") return false;
+  const fields = firestoreMapFields(unlockValue);
+  if (fields.disabled?.booleanValue === true) return false;
+
+  const activatedRaw = firestoreValueString(fields.activatedAt);
+  if (!activatedRaw) {
+    // HY Academy treats older unlock records without an activation date as
+    // active until explicitly disabled. Keep that compatibility on the server.
+    return true;
+  }
+
+  const activatedAt = Date.parse(activatedRaw);
+  if (!Number.isFinite(activatedAt)) return false;
+
+  const parsedDays = Number.parseInt(firestoreValueString(fields.durationDays), 10);
+  const durationDays = Number.isFinite(parsedDays) && parsedDays > 0
+    ? parsedDays
+    : 120;
+  const expiresAt = activatedAt + durationDays * 24 * 60 * 60 * 1000;
+  return Date.now() < expiresAt;
+}
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary)
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/g, "");
+}
+
+async function signBunnyDirectoryUrl(
+  videoGuid: string,
+  relativePath: string,
+  expires: number,
+): Promise<string> {
+  if (!BUNNY_CDN_TOKEN_AUTH_KEY) {
+    throw new HttpError(
+      500,
+      "مفتاح BUNNY_CDN_TOKEN_AUTH_KEY غير محفوظ في Supabase Edge Function Secrets.",
+    );
+  }
+
+  // Bunny CDN Token Authentication (directory/path token, V2):
+  // HMAC-SHA256(key, signaturePath + expires + sorted signingData).
+  // The token_path limits access to this video's folder. token_ignore_params
+  // permits player/cache-busting query parameters without invalidating HLS.
+  // No IP is bound because students may move between Wi-Fi and mobile networks.
+  const pathPrefix = `/${videoGuid}/`;
+  const signingParameters: Array<[string, string]> = [
+    ["token_ignore_params", "true"],
+    ["token_path", pathPrefix],
+  ];
+  signingParameters.sort(([left], [right]) => left.localeCompare(right));
+
+  // Bunny signs raw parameter values, but URL-encodes values in the URL.
+  const signingData = signingParameters
+    .map(([key, value]) => `${key}=${value}`)
+    .join("&");
+  const urlData = signingParameters
+    .map(([key, value]) => `${key}=${encodeURIComponent(value)}`)
+    .join("&");
+  const signingMessage = `${pathPrefix}${expires}${signingData}`;
+
+  const hmacKey = await crypto.subtle.importKey(
+    "raw",
+    new TextEncoder().encode(BUNNY_CDN_TOKEN_AUTH_KEY),
+    { name: "HMAC", hash: "SHA-256" },
+    false,
+    ["sign"],
+  );
+  const digest = new Uint8Array(
+    await crypto.subtle.sign(
+      "HMAC",
+      hmacKey,
+      new TextEncoder().encode(signingMessage),
+    ),
+  );
+  const token = `HS256-${toBase64Url(digest)}`;
+
+  // Directory-style path token: all relative HLS manifests and segments under
+  // /{videoGuid}/ inherit the same token until expires.
+  return `https://${BUNNY_CDN_HOST}/bcdn_token=${token}&${urlData}&expires=${expires}${pathPrefix}${relativePath}`;
+}
+
+async function signPlaybackUrl(
+  body: any,
+  firebaseToken: string,
+): Promise<Record<string, unknown>> {
+  const videoGuid = String(body?.videoGuid ?? body?.videoId ?? "").trim();
+  if (!/^[a-f0-9-]{20,80}$/i.test(videoGuid)) {
+    throw new HttpError(400, "معرّف الفيديو غير صحيح.");
+  }
+
+  const asset = await getFirestoreDocument("video_assets", videoGuid, firebaseToken);
+  if (!asset) {
+    throw new HttpError(404, "هذا الفيديو حُذف أو لم يعد مسجلاً في HY Academy.");
+  }
+
+  const assetStatus = stringField(asset, "status").toLowerCase();
+  if (assetStatus === "deleted" || assetStatus === "upload_failed" || assetStatus === "uploading") {
+    throw new HttpError(404, "هذا الفيديو غير جاهز للمشاهدة أو لم يعد متاحاً.");
+  }
+
+  const section = stringField(asset, "section");
+  const courseId = stringField(asset, "courseId");
+  if ((section !== "university" && section !== "training") ||
+      !courseId || courseId === "draft") {
+    throw new HttpError(409, "بيانات ربط الفيديو بالكورس غير مكتملة.");
+  }
+
+  const courseCollection = section === "training" ? "training_courses" : "courses";
+  const course = await getFirestoreDocument(courseCollection, courseId, firebaseToken);
+  if (!course) {
+    throw new HttpError(404, "الكورس المرتبط بالفيديو غير موجود.");
+  }
+
+  const lectures = course.fields?.lectures?.arrayValue?.values ?? [];
+  const stillLinked = lectures.some((lecture: any) => {
+    const fields = lecture?.mapValue?.fields ?? {};
+    return firestoreValueString(fields.videoGuid) === videoGuid;
+  });
+  if (!stillLinked) {
+    throw new HttpError(404, "الفيديو لم يعد مرتبطاً بمحاضرة منشورة في هذا الكورس.");
+  }
+
+  // Verify the caller's Firebase ID token and their HY Academy profile.
+  let uid = "";
+  try {
+    const verified = await jwtVerify(firebaseToken, FIREBASE_JWKS, {
+      algorithms: ["RS256"],
+      issuer: `https://securetoken.google.com/${FIREBASE_PROJECT_ID}`,
+      audience: FIREBASE_PROJECT_ID,
+      clockTolerance: 10,
+    });
+    uid = String(verified.payload.sub ?? "").trim();
+  } catch {
+    throw new HttpError(401, "جلسة Firebase غير صحيحة أو انتهت صلاحيتها.");
+  }
+  if (!uid) throw new HttpError(401, "معرّف مستخدم Firebase غير موجود.");
+
+  const userProfile = await getFirestoreDocument("users", uid, firebaseToken);
+  if (!userProfile) {
+    throw new HttpError(403, "لا يوجد ملف HY Academy مرتبط بحساب Firebase هذا.");
+  }
+
+  const profileIsAdmin =
+    boolField(userProfile, "isAdmin") ||
+    stringField(userProfile, "role").toLowerCase() === "admin";
+  const requestedUserUid = String(body?.userUid ?? "").trim();
+
+  if (profileIsAdmin) {
+    const admin = await verifyFirebaseAdmin(firebaseToken);
+    assertSectionPermission(admin, section);
+  } else {
+    const phone = stringField(userProfile, "phone");
+    const phoneDigits = normalizePhone(phone);
+    if (!phoneDigits) {
+      throw new HttpError(403, "رقم حساب الطالب غير موجود في ملف HY Academy.");
+    }
+
+    const studentAccount = await getFirestoreDocument(
+      "student_accounts",
+      phoneDigits,
+      firebaseToken,
+    );
+    if (!studentAccount) {
+      throw new HttpError(403, "حساب الطالب غير موجود أو غير مرتبط بتسجيل الدخول.");
+    }
+
+    const linkedStudentUid = stringField(studentAccount, "uid");
+    if (!linkedStudentUid || linkedStudentUid !== uid) {
+      throw new HttpError(403, "حساب الطالب لا يطابق جلسة Firebase الحالية.");
+    }
+    if (requestedUserUid && requestedUserUid !== uid && requestedUserUid !== linkedStudentUid) {
+      throw new HttpError(403, "معرّف الطالب المرسل لا يطابق الحساب المسجل.");
+    }
+
+    const unlockFields = firestoreMapFields(course.fields?.unlockedUsers);
+    const unlock = unlockFields[linkedStudentUid] ?? unlockFields[uid];
+    if (!isFirestoreUnlockActive(unlock)) {
+      throw new HttpError(403, "لا يوجد اشتراك فعال لهذا الطالب في الكورس.");
+    }
+  }
+
+  const format = String(body?.format ?? "hls").toLowerCase() === "mp4" ? "mp4" : "hls";
+  // Use two hours by default so normal long lessons do not reach token expiry
+  // during playback. Cap at six hours to keep shared links short-lived.
+  const requestedValidity = Number.parseInt(String(body?.validitySeconds ?? "7200"), 10);
+  const validitySeconds = Number.isFinite(requestedValidity)
+    ? Math.max(60, Math.min(21600, requestedValidity))
+    : 7200;
+  const expiresAt = Math.floor(Date.now() / 1000) + validitySeconds;
+
+  const playbackPath = format === "mp4" ? "play_720p.mp4" : "playlist.m3u8";
+  const [url, hlsCheckUrl] = await Promise.all([
+    signBunnyDirectoryUrl(videoGuid, playbackPath, expiresAt),
+    signBunnyDirectoryUrl(videoGuid, "playlist.m3u8", expiresAt),
+  ]);
+
+  const cacheVersion =
+    stringField(asset, "cacheVersion") ||
+    stringField(asset, "uploadedAt") ||
+    stringField(asset, "createdAt") ||
+    videoGuid;
+
+  return {
+    success: true,
+    videoGuid,
+    url,
+    hlsCheckUrl,
+    cacheVersion,
+    expiresAt,
+    expiresIn: validitySeconds,
+  };
+}
+
 Deno.serve(async (request: Request): Promise<Response> => {
   if (request.method === "OPTIONS") {
     return new Response("ok", { status: 200, headers: CORS_HEADERS });
@@ -517,6 +753,9 @@ Deno.serve(async (request: Request): Promise<Response> => {
         break;
       case "checkVideo":
         result = await checkVideo(body, firebaseToken);
+        break;
+      case "signPlaybackUrl":
+        result = await signPlaybackUrl(body, firebaseToken);
         break;
       default:
         throw new HttpError(400, "العملية المطلوبة غير معروفة.");

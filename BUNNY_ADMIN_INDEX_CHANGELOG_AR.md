@@ -25,3 +25,9 @@
 
 ## مهم قبل النشر
 تأكد من أن Firestore Security Rules تمنع المستخدم العادي من تعديل `isAdmin` و`role` و`subAdminId`، وتمنع المشرف من تعديل `permissions` أو `isActive` لنفسه. لم يتضمن أرشيف Flutter ملف قواعد Firestore، لذلك لم يتم تعديلها أو الادعاء بمراجعتها.
+
+
+## إضافة توقيع روابط التشغيل من الخادم
+- أضيف الإجراء `signPlaybackUrl` لإصدار روابط HLS/MP4 موقعة بمفتاح `BUNNY_CDN_TOKEN_AUTH_KEY` الموجود في Supabase Secrets.
+- يتحقق الإجراء من Firebase ID Token، وربط `video_assets` بمحاضرة داخل `courses` أو `training_courses`، واشتراك الطالب عبر `unlockedUsers` أو صلاحية الإدارة/المشرف للقسم.
+- لا يحتاج تطبيق Flutter إلى مفتاح CDN Token Authentication؛ يستقبل URL موقّعاً قصير الصلاحية فقط.
