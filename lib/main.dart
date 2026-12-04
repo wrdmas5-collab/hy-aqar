@@ -5,12 +5,12 @@ import 'package:cached_network_image/cached_network_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:video_player/video_player.dart';
+import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'dart:convert';
 import 'dart:ui';
 import 'dart:math';
 import 'dart:async';
-import 'dart:io';
 
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -19,7 +19,10 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'services/bunny_stream_service.dart';
 import 'services/offline_video_service.dart';
+import 'services/progressive_video_cache_service.dart';
 import 'services/offline_document_service.dart';
+import 'platform/file_chunk_reader.dart';
+import 'platform/web_download_service.dart' as web_download;
 import 'package:supabase_flutter/supabase_flutter.dart' hide User;
 import 'package:image_picker/image_picker.dart';
 
@@ -444,6 +447,12 @@ bool isSubscriptionActive(Map? unlockInfo, {int defaultDays = 120}) {
   return DateTime.now().isBefore(activatedDate.add(Duration(days: days)));
 }
 
+String _safeBrowserFileName(String title, String extension) {
+  final safe = title.trim().replaceAll(RegExp(r'[\\/:*?"<>|\u0000-\u001F]'), '_');
+  final base = safe.isEmpty ? 'video' : safe;
+  return base.toLowerCase().endsWith(extension) ? base : '$base$extension';
+}
+
 Future<void> _downloadLectureDocument(
   BuildContext context, {
   required String url,
@@ -456,16 +465,38 @@ Future<void> _downloadLectureDocument(
   required String section,
   Map<String, dynamic>? authorizationSnapshot,
 }) async {
-  if (kIsWeb) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('التنزيل الآمن دون إنترنت متاح من تطبيق الهاتف فقط.')),
-    );
-    return;
-  }
+  final progress = ValueNotifier<double?>(null);
+  unawaited(showDialog<void>(
+    context: context,
+    barrierDismissible: false,
+    builder: (dialogContext) => PopScope(
+      canPop: false,
+      child: AlertDialog(
+        backgroundColor: HyAcademyPalette.surface,
+        title: const Text('تنزيل الملف'),
+        content: ValueListenableBuilder<double?>(
+          valueListenable: progress,
+          builder: (context, value, _) => Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(kIsWeb ? 'جارٍ إرسال «$fileName» إلى تنزيلات المتصفح.' : 'جارٍ تنزيل «$fileName» وتشفيره على الجهاز.'),
+              const SizedBox(height: 14),
+              LinearProgressIndicator(value: value),
+              const SizedBox(height: 8),
+              Text(
+                value == null ? 'جارٍ استقبال البيانات...' : '${(value * 100).round()}%',
+                style: TextStyle(color: HyAcademyPalette.accent),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  ));
+
   try {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('بدأ تنزيل الملف وتشفيره داخل التطبيق...')),
-    );
+    // Let the progress dialog paint before the first network response arrives.
+    await Future<void>.delayed(const Duration(milliseconds: 80));
     final saved = await OfflineDocumentService().download(
       url: url,
       userUid: userUid,
@@ -476,16 +507,27 @@ Future<void> _downloadLectureDocument(
       lectureTitle: lectureTitle,
       section: section,
       authorizationSnapshot: authorizationSnapshot,
+      onProgress: (received, total) {
+        if (total > 0) {
+          progress.value = (received / total).clamp(0.0, 1.0).toDouble();
+        } else {
+          progress.value = null;
+        }
+      },
     );
     if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text('تم تنزيل «${saved['fileName']}» وحفظه مشفّراً. افتحه من «المنزّلات». ✅'),
+        content: Text(kIsWeb
+            ? 'بدأ تنزيل «${saved['fileName']}» في المتصفح، وأضيف إلى قائمة المنزّلات. ✅'
+            : 'تم تنزيل «${saved['fileName']}» وحفظه مشفّراً. افتحه من «المنزّلات». ✅'),
         duration: const Duration(seconds: 4),
       ),
     );
   } catch (error) {
     if (!context.mounted) return;
+    Navigator.of(context, rootNavigator: true).pop();
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text('تعذر تنزيل الملف: $error'),
@@ -493,6 +535,8 @@ Future<void> _downloadLectureDocument(
         duration: const Duration(seconds: 6),
       ),
     );
+  } finally {
+    progress.dispose();
   }
 }
 
@@ -626,6 +670,7 @@ void main() {
   runZonedGuarded(() {
     WidgetsFlutterBinding.ensureInitialized();
     unawaited(OfflineVideoService().cleanupStalePlaybackTemps().catchError((Object _) {}));
+    unawaited(ProgressiveVideoCacheService().cleanupExpired().catchError((Object _) {}));
     unawaited(OfflineDocumentService().cleanupStalePlaybackTemps().catchError((Object _) {}));
 
     FlutterError.onError = (FlutterErrorDetails details) {
@@ -3165,7 +3210,7 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         );
         if (shouldExit == true) {
-          exit(0);
+          await SystemNavigator.pop();
         }
       },
       child: Stack(
@@ -5942,7 +5987,7 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
                       child: Center(child: Text('لم يتم رفع فيديو لهذه المحاضرة بعد',
                           textAlign: TextAlign.center, style: TextStyle(color: HyAcademyPalette.ivory))),
                     )
-                  : BunnyCourseVideoPlayer(section: mediaSection, courseId: courseId, courseTitle: (course['title'] ?? widget.course['title'] ?? '').toString(), videoGuid: videoGuid, title: title, userUid: widget.userUid, isAdmin: widget.isAdmin),
+                  : BunnyCourseVideoPlayer(key: ValueKey('video_${widget.collection}_${courseId}_$videoGuid'), section: mediaSection, courseId: courseId, courseTitle: (course['title'] ?? widget.course['title'] ?? '').toString(), videoGuid: videoGuid, title: title, userUid: widget.userUid, isAdmin: widget.isAdmin),
             ),
             if (mediaSection == 'training') ...[
               const SizedBox(height: 8),
@@ -6070,35 +6115,493 @@ class _LectureDetailScreenState extends State<LectureDetailScreen> {
 class BunnyCourseVideoPlayer extends StatefulWidget {
   final String section, courseId, courseTitle, videoGuid, title, userUid;
   final bool isAdmin;
-  const BunnyCourseVideoPlayer({super.key, required this.section, required this.courseId, required this.courseTitle, required this.videoGuid, required this.title, required this.userUid, required this.isAdmin});
-  @override State<BunnyCourseVideoPlayer> createState()=>_BunnyCourseVideoPlayerState();
+
+  const BunnyCourseVideoPlayer({
+    super.key,
+    required this.section,
+    required this.courseId,
+    required this.courseTitle,
+    required this.videoGuid,
+    required this.title,
+    required this.userUid,
+    required this.isAdmin,
+  });
+
+  @override
+  State<BunnyCourseVideoPlayer> createState() => _BunnyCourseVideoPlayerState();
 }
+
 class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
-  final _bunny=BunnyStreamService(); final _offline=OfflineVideoService();
-  VideoPlayerController? _controller; File? _encryptedFile, _tempPlayback;
-  bool _loading=true,_downloading=false,_saved=false; double _progress=0; String? _error;
-  @override void initState(){super.initState(); if(!kIsWeb && Platform.isAndroid) const MethodChannel('hy_academy/video_security').invokeMethod('secure', {'enabled': true}); _initialize();}
+  final BunnyStreamService _bunny = BunnyStreamService();
+  final OfflineVideoService _offline = OfflineVideoService();
+  VideoPlayerController? _controller;
+  String? _encryptedFilePath;
+  String? _tempPlaybackPath;
+  ProgressiveVideoCacheService? _progressiveCache;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _assetSubscription;
+  StreamSubscription<DocumentSnapshot<Map<String, dynamic>>>? _courseSubscription;
+  Timer? _remoteMediaValidationTimer;
+  bool _loading = true;
+  bool _downloading = false;
+  bool _saved = false;
+  bool _invalidating = false;
+  CancelToken? _offlineDownloadCancelToken;
+  double _progress = 0;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      const MethodChannel('hy_academy/video_security')
+          .invokeMethod('secure', {'enabled': true});
+    }
+    _initialize();
+  }
+
+  bool _isTransientNetworkFailure(Object error) {
+    if (error is TimeoutException) return true;
+    if (error is DioException) {
+      final status = error.response?.statusCode;
+      if (status == 408 || status == 429 || (status != null && status >= 500)) {
+        return true;
+      }
+      return error.response == null && const <DioExceptionType>{
+        DioExceptionType.connectionTimeout,
+        DioExceptionType.sendTimeout,
+        DioExceptionType.receiveTimeout,
+        DioExceptionType.connectionError,
+      }.contains(error.type);
+    }
+    if (error is FirebaseException) {
+      return const <String>{
+        'unavailable',
+        'deadline-exceeded',
+        'network-request-failed',
+        'cancelled',
+      }.contains(error.code);
+    }
+    return false;
+  }
+
+  Future<Uri> _refreshMp4Url() async {
+    final details = await _bunny.getPlaybackDetails(
+      widget.videoGuid,
+      validity: const Duration(hours: 1),
+      format: 'mp4',
+      userUid: widget.userUid,
+    );
+    return details.url;
+  }
+
   Future<void> _initialize() async {
     try {
-      final items=await _offline.listAll();
-      final found=items.where((x)=>x['videoGuid']==widget.videoGuid && x['section']==widget.section).toList();
-      if(found.isNotEmpty){_encryptedFile=File(found.first['filePath']);_saved=true;_tempPlayback=await _offline.decryptForPlayback(_encryptedFile!);_controller=VideoPlayerController.file(_tempPlayback!);}
-      else {final url=await _bunny.getPlaybackUrl(widget.videoGuid, userUid: widget.userUid);_controller=VideoPlayerController.networkUrl(url,formatHint:VideoFormat.hls);}
-      await _controller!.initialize(); await _controller!.setLooping(false); if(mounted)setState(()=>_loading=false);
-    } catch(e){if (mounted) setState(() { _loading = false; _error = 'تعذر تشغيل الفيديو: $e'; });}
+      if (kIsWeb || (defaultTargetPlatform != TargetPlatform.android && defaultTargetPlatform != TargetPlatform.iOS)) {
+        if (kIsWeb) {
+          final browserDownloads = await _offline.listAll(userUid: widget.userUid);
+          _saved = browserDownloads.any((item) =>
+              item['videoGuid'] == widget.videoGuid && item['section'] == widget.section);
+        }
+        final url = await _bunny.getPlaybackUrl(
+          widget.videoGuid,
+          userUid: widget.userUid,
+          format: 'hls',
+        );
+        _controller = VideoPlayerController.networkUrl(
+          url,
+          formatHint: VideoFormat.hls,
+        );
+      } else {
+      final savedItems = await _offline.listAll(userUid: widget.userUid);
+      Map<String, dynamic>? localDownload;
+      for (final item in savedItems) {
+        if (item['videoGuid'] == widget.videoGuid && item['section'] == widget.section) {
+          localDownload = item;
+          break;
+        }
+      }
+
+      BunnyPlaybackDetails? playback;
+      Object? validationError;
+      try {
+        // Validate current asset/course/subscription before serving any old local
+        // cache. A deleted video or removed lecture must not play stale bytes.
+        playback = await _bunny
+            .getPlaybackDetails(
+              widget.videoGuid,
+              validity: const Duration(hours: 1),
+              format: 'mp4',
+              userUid: widget.userUid,
+            )
+            .timeout(const Duration(seconds: 4));
+      } catch (error) {
+        validationError = error;
+      }
+
+      if (playback != null) {
+        try {
+          await _bunny
+              .verifyRemoteMedia(playback.hlsCheckUrl)
+              .timeout(const Duration(seconds: 10));
+          _startRemoteMediaValidation(playback.hlsCheckUrl, playback.cacheVersion);
+        } on BunnyMediaMissingException {
+          await ProgressiveVideoCacheService().invalidate(widget.videoGuid);
+          await _offline.deleteByGuidEverywhere(widget.videoGuid);
+          rethrow;
+        } catch (error) {
+          if (_isTransientNetworkFailure(error)) {
+            // A network outage must not destroy valid local playback bytes.
+            validationError = error;
+            playback = null;
+          } else {
+            rethrow;
+          }
+        }
+      }
+
+      if (playback == null &&
+          validationError != null &&
+          !_isTransientNetworkFailure(validationError)) {
+        await _offline.deleteByGuidEverywhere(widget.videoGuid);
+        await ProgressiveVideoCacheService().invalidate(widget.videoGuid);
+        throw validationError;
+      }
+
+      if (playback != null) {
+        _watchForRemoteInvalidation(playback.cacheVersion);
+        final localVersion = (localDownload?['cacheVersion'] ?? '').toString();
+        if (localDownload != null && localVersion == playback.cacheVersion) {
+          _encryptedFilePath = localDownload['filePath'].toString();
+          _saved = true;
+          _tempPlaybackPath = await _offline.decryptForPlayback(_encryptedFilePath!);
+          if (_invalidating) throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+          _controller = _offline.controllerForPlayback(_tempPlaybackPath!);
+        } else {
+          // Older explicit downloads without a revision are treated as stale;
+          // the current asset revision is authoritative.
+          if (localDownload != null) {
+            await _offline.deleteByGuidEverywhere(widget.videoGuid);
+          }
+          final cache = ProgressiveVideoCacheService();
+          try {
+            final localUrl = await cache.open(
+              videoGuid: widget.videoGuid,
+              cacheVersion: playback.cacheVersion,
+              sourceUrl: playback.url,
+              refreshSource: _refreshMp4Url,
+            );
+            if (_invalidating) {
+              await cache.close();
+              throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+            }
+            _progressiveCache = cache;
+            _controller = VideoPlayerController.networkUrl(localUrl);
+          } catch (cacheError) {
+            if (_invalidating) {
+              await cache.close();
+              throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+            }
+            final cachedVersion = await cache.existingCacheVersion(widget.videoGuid);
+            final canUsePartialCache =
+                _isTransientNetworkFailure(cacheError) &&
+                cachedVersion != null &&
+                cachedVersion == playback.cacheVersion;
+            if (canUsePartialCache) {
+              final localUrl = await cache.open(
+                videoGuid: widget.videoGuid,
+                cacheVersion: playback.cacheVersion,
+              );
+              if (_invalidating) {
+                await cache.close();
+                throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+              }
+              _progressiveCache = cache;
+              _controller = VideoPlayerController.networkUrl(localUrl);
+            } else {
+              await cache.close();
+              debugPrint('Progressive MP4 cache unavailable; using HLS fallback: $cacheError');
+              final hlsUrl = await _bunny.getPlaybackUrl(
+                widget.videoGuid,
+                userUid: widget.userUid,
+                format: 'hls',
+              );
+              _controller = VideoPlayerController.networkUrl(
+                hlsUrl,
+                formatHint: VideoFormat.hls,
+              );
+            }
+          }
+        }
+      } else {
+        // Offline fallback is permitted only for transient network failures.
+        if (localDownload != null) {
+          final localVersion = (localDownload['cacheVersion'] ?? '').toString();
+          _watchForRemoteInvalidation(localVersion);
+          _encryptedFilePath = localDownload['filePath'].toString();
+          _saved = true;
+          _tempPlaybackPath = await _offline.decryptForPlayback(_encryptedFilePath!);
+          if (_invalidating) throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+          _controller = _offline.controllerForPlayback(_tempPlaybackPath!);
+        } else {
+          final cache = ProgressiveVideoCacheService();
+          final cachedVersion = await cache.existingCacheVersion(widget.videoGuid);
+          if (cachedVersion == null || cachedVersion.isEmpty) {
+            throw validationError ?? StateError('لا توجد نسخة فيديو متاحة دون اتصال');
+          }
+          _watchForRemoteInvalidation(cachedVersion);
+          final localUrl = await cache.open(
+            videoGuid: widget.videoGuid,
+            cacheVersion: cachedVersion,
+            refreshSource: _refreshMp4Url,
+          );
+          if (_invalidating) {
+            await cache.close();
+            throw StateError('تم إبطال نسخة الفيديو أثناء تجهيز التشغيل');
+          }
+          _progressiveCache = cache;
+          _controller = VideoPlayerController.networkUrl(localUrl);
+        }
+      }
+      }
+
+      await _controller!.initialize().timeout(const Duration(seconds: 30));
+      if (_invalidating) return;
+      await _controller!.setLooping(false);
+      if (mounted) setState(() => _loading = false);
+    } catch (error) {
+      final controller = _controller;
+      _controller = null;
+      if (controller != null) await controller.dispose();
+      final filePath = _tempPlaybackPath;
+      _tempPlaybackPath = null;
+      if (filePath != null) await _offline.deletePlaybackTemp(filePath);
+      final cache = _progressiveCache;
+      _progressiveCache = null;
+      if (cache != null) await cache.close();
+      if (mounted && !_invalidating) {
+        setState(() {
+          _loading = false;
+          _error = 'تعذر تشغيل الفيديو: $error';
+        });
+      }
+    }
   }
+
+  void _startRemoteMediaValidation(Uri initialCheckUrl, String expectedCacheVersion) {
+    _remoteMediaValidationTimer?.cancel();
+    var checkUrl = initialCheckUrl;
+    _remoteMediaValidationTimer = Timer.periodic(const Duration(minutes: 2), (timer) async {
+      if (!mounted || _invalidating) {
+        timer.cancel();
+        return;
+      }
+      try {
+        await _bunny.verifyRemoteMedia(checkUrl).timeout(const Duration(seconds: 10));
+      } on BunnyMediaMissingException {
+        await _invalidateAfterRemoteChange();
+        timer.cancel();
+      } on DioException catch (error) {
+        final status = error.response?.statusCode;
+        if (status == 401 || status == 403) {
+          // Refresh the short-lived CDN token only when it expires. This avoids
+          // extra Firestore reads on every health check.
+          try {
+            final refreshed = await _bunny.getPlaybackDetails(
+              widget.videoGuid,
+              validity: const Duration(hours: 1),
+              format: 'mp4',
+              userUid: widget.userUid,
+            );
+            if (refreshed.cacheVersion != expectedCacheVersion) {
+              await _invalidateAfterRemoteChange();
+              timer.cancel();
+              return;
+            }
+            checkUrl = refreshed.hlsCheckUrl;
+            await _bunny.verifyRemoteMedia(checkUrl).timeout(const Duration(seconds: 10));
+          } on BunnyMediaMissingException {
+            await _invalidateAfterRemoteChange();
+            timer.cancel();
+          } catch (refreshError) {
+            if (!_isTransientNetworkFailure(refreshError)) {
+              debugPrint('Remote Bunny media revalidation failed: $refreshError');
+            }
+          }
+        } else if (!_isTransientNetworkFailure(error)) {
+          debugPrint('Remote Bunny media check failed: $error');
+        }
+      } catch (error) {
+        // Network errors do not invalidate cached files. The next interval can
+        // retry; only a confirmed 404/410 or revision mismatch removes them.
+        if (!_isTransientNetworkFailure(error)) {
+          debugPrint('Remote Bunny media check failed: $error');
+        }
+      }
+    });
+  }
+
+  void _watchForRemoteInvalidation(String expectedCacheVersion) {
+    _assetSubscription?.cancel();
+    _courseSubscription?.cancel();
+    _assetSubscription = FirebaseFirestore.instance
+        .collection('video_assets')
+        .doc(widget.videoGuid)
+        .snapshots(includeMetadataChanges: true)
+        .listen((snapshot) {
+      // Cached snapshots may be incomplete while offline. Only an authoritative
+      // server snapshot may invalidate a previously saved video.
+      if (snapshot.metadata.isFromCache) return;
+      final latest = snapshot.data();
+      final latestVersion = (latest?['cacheVersion'] ??
+              latest?['updatedAt'] ??
+              latest?['uploadedAt'] ??
+              latest?['createdAt'] ??
+              widget.videoGuid)
+          .toString();
+      if (!snapshot.exists || latestVersion != expectedCacheVersion) {
+        unawaited(_invalidateAfterRemoteChange());
+      }
+    }, onError: (Object error) {
+      debugPrint('Video cache validation listener error: $error');
+    });
+
+    final courseCollection =
+        widget.section == 'training' ? 'training_courses' : 'courses';
+    _courseSubscription = FirebaseFirestore.instance
+        .collection(courseCollection)
+        .doc(widget.courseId)
+        .snapshots(includeMetadataChanges: true)
+        .listen((snapshot) {
+      if (snapshot.metadata.isFromCache) return;
+      final courseData = snapshot.data();
+      final lectures = courseData?['lectures'] as List? ?? const <dynamic>[];
+      final videoStillLinked = lectures.any(
+        (lecture) => lecture is Map &&
+            (lecture['videoGuid'] ?? '').toString() == widget.videoGuid,
+      );
+      final unlocks = courseData?['unlockedUsers'] as Map? ?? const {};
+      final activeUnlock = unlocks[widget.userUid] ??
+          unlocks[FirebaseAuth.instance.currentUser?.uid];
+      final accessStillActive =
+          widget.isAdmin || isSubscriptionActive(activeUnlock);
+      if (!snapshot.exists || !videoStillLinked || !accessStillActive) {
+        unawaited(_invalidateAfterRemoteChange());
+      }
+    }, onError: (Object error) {
+      debugPrint('Course playback cache validation listener error: $error');
+    });
+  }
+
+  Future<void> _invalidateAfterRemoteChange() async {
+    if (_invalidating) return;
+    _invalidating = true;
+    _remoteMediaValidationTimer?.cancel();
+    _remoteMediaValidationTimer = null;
+    _offlineDownloadCancelToken?.cancel('تم حذف الفيديو أو استبداله من الأدمن');
+    _offlineDownloadCancelToken = null;
+    await _progressiveCache?.invalidate(widget.videoGuid);
+    await _progressiveCache?.close();
+    _progressiveCache = null;
+    await _offline.deleteByGuidEverywhere(widget.videoGuid);
+    final controller = _controller;
+    _controller = null;
+    if (controller != null) await controller.dispose();
+    final clearPlaybackFilePath = _tempPlaybackPath;
+    _tempPlaybackPath = null;
+    if (clearPlaybackFilePath != null) {
+      await _offline.deletePlaybackTemp(clearPlaybackFilePath);
+    }
+    if (!mounted) return;
+    setState(() {
+      _saved = false;
+      _error = 'تم حذف الفيديو أو استبداله من لوحة الأدمن أو Bunny. أعد فتح الكورس لتحديث المحاضرة.';
+    });
+  }
+
   Future<void> _download() async {
-    if (_downloading || _saved) return; setState(() { _downloading = true; _progress = 0; });
-    try { final url=await _bunny.getPlaybackUrl(widget.videoGuid,validity:const Duration(hours:1),format:'mp4',userUid:widget.userUid);
-      _encryptedFile=await _offline.download(signedUrl:url,videoGuid:widget.videoGuid,title:widget.title,section:widget.section,courseId:widget.courseId,courseTitle:widget.courseTitle,onProgress:(r,t){if(mounted&&t>0)setState(()=>_progress=r/t);});
-      if (mounted) setState(() { _saved = true; _downloading = false; });
-      if(mounted)ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content:Text('تم حفظ الفيديو مشفّراً داخل التطبيق')));
-    } catch(e){if(mounted){setState(()=>_downloading=false);ScaffoldMessenger.of(context).showSnackBar(SnackBar(content:Text('فشل التنزيل: $e')));}}
+    if (_downloading || _saved) return;
+    final cancelToken = CancelToken();
+    _offlineDownloadCancelToken = cancelToken;
+    setState(() {
+      _downloading = true;
+      _progress = 0;
+    });
+    try {
+      final details = await _bunny.getPlaybackDetails(
+        widget.videoGuid,
+        validity: const Duration(hours: 1),
+        format: 'mp4',
+        userUid: widget.userUid,
+      );
+      if (kIsWeb) {
+        // Browsers cannot write into an app-private filesystem. Trigger a native
+        // browser download and persist its metadata in browser-backed storage.
+        await web_download.downloadUrl(details.url.toString(), _safeBrowserFileName(widget.title, '.mp4'));
+        await _offline.recordBrowserDownload(
+          userUid: widget.userUid,
+          videoGuid: widget.videoGuid,
+          title: widget.title,
+          section: widget.section,
+          courseId: widget.courseId,
+          courseTitle: widget.courseTitle,
+          cacheVersion: details.cacheVersion,
+          sourceUrl: details.url.toString(),
+        );
+      } else {
+        _encryptedFilePath = await _offline.download(
+          signedUrl: details.url,
+          videoGuid: widget.videoGuid,
+          title: widget.title,
+          section: widget.section,
+          courseId: widget.courseId,
+          courseTitle: widget.courseTitle,
+          cacheVersion: details.cacheVersion,
+          cancelToken: cancelToken,
+          refreshSignedUrl: () async {
+            final latest = await _bunny.getPlaybackDetails(
+              widget.videoGuid,
+              validity: const Duration(hours: 1),
+              format: 'mp4',
+              userUid: widget.userUid,
+            );
+            if (latest.cacheVersion != details.cacheVersion) {
+              throw StateError('تم استبدال الفيديو أثناء التنزيل؛ أعد المحاولة للنسخة الجديدة.');
+            }
+            return latest.url;
+          },
+          onProgress: (received, total) {
+            if (!mounted || total <= 0) return;
+            setState(() => _progress = (received / total).clamp(0.0, 1.0).toDouble());
+          },
+        );
+      }
+      _offlineDownloadCancelToken = null;
+      if (mounted) {
+        setState(() {
+          _saved = true;
+          _downloading = false;
+          _progress = 1;
+        });
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(kIsWeb
+              ? 'بدأ تنزيل الفيديو في المتصفح، وأضيف إلى قائمة المنزلات.'
+              : 'تم حفظ الفيديو مشفّراً داخل التطبيق')),
+        );
+      }
+    } catch (error) {
+      _offlineDownloadCancelToken = null;
+      if (mounted) {
+        setState(() => _downloading = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('فشل التنزيل: $error')),
+        );
+      }
+    }
   }
+
   Future<void> _openFullscreen() async {
     final controller = _controller;
     if (controller == null || !controller.value.isInitialized || !mounted) return;
-    // Capture Navigator before awaiting platform orientation changes.
     final navigator = Navigator.of(context);
     try {
       await SystemChrome.setPreferredOrientations(const <DeviceOrientation>[
@@ -6109,10 +6612,7 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
       if (!mounted || !navigator.mounted) return;
       await navigator.push<void>(
         MaterialPageRoute<void>(
-          builder: (_) => _BunnyFullscreenPage(
-            controller: controller,
-            title: widget.title,
-          ),
+          builder: (_) => _BunnyFullscreenPage(controller: controller, title: widget.title),
         ),
       );
     } finally {
@@ -6133,16 +6633,29 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
 
   @override
   void dispose() {
-    final file = _tempPlayback;
+    _offlineDownloadCancelToken?.cancel('تم إغلاق مشغل الفيديو');
+    _offlineDownloadCancelToken = null;
+    _remoteMediaValidationTimer?.cancel();
+    _remoteMediaValidationTimer = null;
+    final assetSubscription = _assetSubscription;
+    final courseSubscription = _courseSubscription;
+    _assetSubscription = null;
+    _courseSubscription = null;
+    if (assetSubscription != null) unawaited(assetSubscription.cancel());
+    if (courseSubscription != null) unawaited(courseSubscription.cancel());
+    final filePath = _tempPlaybackPath;
     final controller = _controller;
+    final progressive = _progressiveCache;
     if (controller != null) {
-      controller.dispose().whenComplete(() {
-        if (file != null) _offline.deletePlaybackTemp(file);
-      });
-    } else if (file != null) {
-      _offline.deletePlaybackTemp(file);
+      unawaited(controller.dispose().whenComplete(() async {
+        if (filePath != null) await _offline.deletePlaybackTemp(filePath);
+        await progressive?.close();
+      }));
+    } else {
+      if (filePath != null) unawaited(_offline.deletePlaybackTemp(filePath));
+      if (progressive != null) unawaited(progressive.close());
     }
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
@@ -6162,7 +6675,14 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
       return ColoredBox(
         color: HyAcademyPalette.mediaBackdrop,
         child: Center(
-          child: Text(_error ?? 'الفيديو غير متاح', style:  TextStyle(color: HyAcademyPalette.ivory)),
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(
+              _error ?? 'الفيديو غير متاح',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: HyAcademyPalette.ivory),
+            ),
+          ),
         ),
       );
     }
@@ -6194,7 +6714,7 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
                     IconButton(
                       tooltip: 'رجوع 10 ثوانٍ',
                       onPressed: () => _seekBy(controller, value.position, -10),
-                      icon:  Icon(Icons.replay_10, color: HyAcademyPalette.ivory),
+                      icon: Icon(Icons.replay_10, color: HyAcademyPalette.ivory),
                     ),
                     IconButton(
                       onPressed: () => value.isPlaying ? controller.pause() : controller.play(),
@@ -6207,12 +6727,12 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
                     IconButton(
                       tooltip: 'تقديم 10 ثوانٍ',
                       onPressed: () => _seekBy(controller, value.position, 10),
-                      icon:  Icon(Icons.forward_10, color: HyAcademyPalette.ivory),
+                      icon: Icon(Icons.forward_10, color: HyAcademyPalette.ivory),
                     ),
                     IconButton(
                       tooltip: 'ملء الشاشة والوضع الأفقي',
                       onPressed: _openFullscreen,
-                      icon:  Icon(Icons.fullscreen, color: HyAcademyPalette.ivory, size: 28),
+                      icon: Icon(Icons.fullscreen, color: HyAcademyPalette.ivory, size: 28),
                     ),
                   ],
                 ),
@@ -6221,7 +6741,7 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
           ),
           if (!_saved)
             Padding(
-              padding: const EdgeInsets.only(bottom: 8),
+              padding: const EdgeInsets.only(bottom: 8, left: 8, right: 8),
               child: Row(
                 children: [
                   Expanded(
@@ -6230,8 +6750,8 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
                       icon: const Icon(Icons.download),
                       label: Text(
                         _downloading
-                            ? 'جاري التنزيل ${(100 * _progress).toStringAsFixed(0)}%'
-                            : 'تحميل أوفلاين',
+                            ? 'جاري التنزيل ${(100 * _progress.clamp(0.0, 1.0)).toStringAsFixed(0)}%'
+                            : (kIsWeb ? 'تنزيل إلى المتصفح' : 'تحميل أوفلاين'),
                       ),
                     ),
                   ),
@@ -6361,7 +6881,7 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
@@ -6385,7 +6905,7 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
 
   @override
   void dispose() {
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
@@ -6397,7 +6917,7 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
   }
 
   Future<List<Map<String, dynamic>>> _loadGroups() async {
-    final items = await _offline.listAll();
+    final items = await _offline.listAll(userUid: widget.userUid);
     final grouped = <String, Map<String, dynamic>>{};
     // Share one in-flight Firebase course read across all local videos in the same course.
     final courseReads = <String, Future<DocumentSnapshot<Map<String, dynamic>>>>{};
@@ -6417,12 +6937,21 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
         final key = '$section|$courseId';
         final storedTitle = (item['courseTitle'] ?? '').toString();
         Map<String, dynamic> courseData = <String, dynamic>{};
-        if (!widget.isAdmin || storedTitle.isEmpty) {
-          final course = await readCourse(section, courseId);
-          if (!course.exists) continue;
-          courseData = course.data() ?? <String, dynamic>{};
+        // Web entries are browser-download records, not readable app files.
+        // Their local metadata must still be visible while offline; actual
+        // re-download is authorization-checked when the user taps an item.
+        final shouldReadCourse = storedTitle.isEmpty ||
+            (!kIsWeb && !widget.isAdmin);
+        if (shouldReadCourse) {
+          try {
+            final course = await readCourse(section, courseId);
+            if (!course.exists) continue;
+            courseData = course.data() ?? <String, dynamic>{};
+          } catch (_) {
+            if (!kIsWeb || storedTitle.isEmpty) rethrow;
+          }
         }
-        if (!widget.isAdmin) {
+        if (!widget.isAdmin && !kIsWeb) {
           final unlocked = courseData['unlockedUsers'] as Map?;
           if (!isSubscriptionActive(unlocked?[widget.userUid])) continue;
         }
@@ -6492,18 +7021,37 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
       }
       return;
     }
-    File? temporaryFile;
+    if (kIsWeb) {
+      try {
+        final sourceUrl = (item['sourceUrl'] ?? '').toString();
+        if (sourceUrl.isEmpty) {
+          throw StateError('لا يوجد رابط مصدر محفوظ لهذا الملف في قائمة المنزلات.');
+        }
+        await web_download.downloadUrl(
+          sourceUrl,
+          (item['fileName'] ?? 'document.pdf').toString(),
+        );
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر بدء تنزيل الملف من المتصفح: $error')),
+          );
+        }
+      }
+      return;
+    }
+    String? temporaryFilePath;
     try {
-      temporaryFile = await _documents.decryptToTemporaryPdf(File(item['filePath'].toString()));
+      temporaryFilePath = await _documents.decryptToTemporaryPdf(item['filePath'].toString());
       if (!mounted) {
-        await _documents.deleteTemporaryPdf(temporaryFile);
+        await _documents.deleteTemporaryPdf(temporaryFilePath);
         return;
       }
       await Navigator.push<void>(
         context,
         MaterialPageRoute<void>(
           builder: (_) => HySecurePdfViewer(
-            file: temporaryFile!,
+            filePath: temporaryFilePath!,
             title: (item['fileName'] ?? 'ملف PDF').toString(),
             documents: _documents,
             userUid: widget.userUid,
@@ -6512,8 +7060,8 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
         ),
       );
     } catch (error) {
-      if (temporaryFile != null) {
-        await _documents.deleteTemporaryPdf(temporaryFile);
+      if (temporaryFilePath != null) {
+        await _documents.deleteTemporaryPdf(temporaryFilePath);
       }
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -6531,7 +7079,9 @@ class _HyOfflineDownloadsScreenState extends State<HyOfflineDownloadsScreen> {
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('حذف الملف المحمّل؟'),
-        content: Text('سيتم حذف «${item['fileName'] ?? 'الملف'}» من مساحة التطبيق على الجهاز.'),
+        content: Text(kIsWeb
+            ? 'سيُحذف «${item['fileName'] ?? 'الملف'}» من قائمة المنزلات داخل HY Academy. لا يستطيع المتصفح حذف النسخة الموجودة مسبقاً في مجلد التنزيلات.'
+            : 'سيتم حذف «${item['fileName'] ?? 'الملف'}» من مساحة التطبيق على الجهاز.'),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext, false),
@@ -6844,7 +7394,7 @@ class _HyPdfAnnotationPainter extends CustomPainter {
 }
 
 class HySecurePdfViewer extends StatefulWidget {
-  final File file;
+  final String filePath;
   final String title;
   final OfflineDocumentService documents;
   final String userUid;
@@ -6852,7 +7402,7 @@ class HySecurePdfViewer extends StatefulWidget {
 
   const HySecurePdfViewer({
     super.key,
-    required this.file,
+    required this.filePath,
     required this.title,
     required this.documents,
     required this.userUid,
@@ -6883,7 +7433,7 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   void initState() {
     super.initState();
     _pageController = PageController();
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': true});
     }
@@ -6892,13 +7442,13 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
   }
 
   Future<int> _readPageCount() async {
-    if (kIsWeb || !Platform.isAndroid) {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       throw UnsupportedError('عارض الملفات الآمن متاح حالياً على Android.');
     }
     try {
       final count = await _pdfChannel.invokeMethod<int>(
         'pageCount',
-        {'path': widget.file.path},
+        {'path': widget.filePath},
       );
       if (count == null || count < 1) {
         throw StateError('ملف PDF لا يحتوي على صفحات.');
@@ -6914,7 +7464,7 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
     return _pageSizeCache.putIfAbsent(pageIndex, () async {
       final result = await _pdfChannel.invokeMapMethod<String, dynamic>(
         'pageSize',
-        {'path': widget.file.path, 'pageIndex': pageIndex},
+        {'path': widget.filePath, 'pageIndex': pageIndex},
       );
       final width = (result?['width'] as num?)?.toDouble() ?? 595.0;
       final height = (result?['height'] as num?)?.toDouble() ?? 842.0;
@@ -6928,7 +7478,7 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
       final bytes = await _pdfChannel.invokeMethod<Uint8List>(
         'renderPage',
         {
-          'path': widget.file.path,
+          'path': widget.filePath,
           'pageIndex': pageIndex,
           'maxWidth': 1800,
         },
@@ -7176,11 +7726,11 @@ class _HySecurePdfViewerState extends State<HySecurePdfViewer> {
     _saveDebounce?.cancel();
     unawaited(_saveReaderStateNow());
     _pageController.dispose();
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security')
           .invokeMethod('secure', {'enabled': false});
     }
-    widget.documents.deleteTemporaryPdf(widget.file);
+    widget.documents.deleteTemporaryPdf(widget.filePath);
     super.dispose();
   }
 
@@ -7369,21 +7919,56 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('لم يعد لديك صلاحية مشاهدة هذا الكورس')));
       return;
     }
-    final encrypted = File(item['filePath'].toString());
-    final temp = await widget.offline.decryptForPlayback(encrypted);
+    if (kIsWeb) {
+      final details = await BunnyStreamService().getPlaybackDetails(
+        item['videoGuid'].toString(),
+        validity: const Duration(hours: 1),
+        format: 'mp4',
+        userUid: widget.userUid,
+      );
+      await web_download.downloadUrl(details.url.toString(), '${(item['title'] ?? 'video').toString()}.mp4');
+      return;
+    }
+    final tempPath = await widget.offline.decryptForPlayback(item['filePath'].toString());
     if (!mounted) {
-      await widget.offline.deletePlaybackTemp(temp);
+      await widget.offline.deletePlaybackTemp(tempPath);
       return;
     }
     await Navigator.push(context, MaterialPageRoute(builder: (_) => _OfflineVideoPage(
-      file: temp,
+      filePath: tempPath,
       title: (item['title'] ?? 'فيديو').toString(),
       offline: widget.offline,
     )));
   }
 
   Future<void> _deleteVideo(Map<String, dynamic> item) async {
-    await widget.offline.delete(item['videoGuid'].toString(), widget.section);
+    if (kIsWeb) {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('إزالة سجل التنزيل؟'),
+          content: const Text(
+            'سيُحذف العنصر من قائمة المنزلات داخل HY Academy. لا يستطيع المتصفح حذف الملف الذي سبق حفظه في مجلد التنزيلات؛ يمكنك حذفه يدوياً من المتصفح.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إلغاء'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('إزالة'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true) return;
+    }
+    await widget.offline.delete(
+      item['videoGuid'].toString(),
+      widget.section,
+      userUid: widget.userUid,
+    );
     if (mounted) setState(() => widget.videos.remove(item));
   }
 
@@ -7399,7 +7984,9 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
             return ListTile(
               leading:  Icon(Icons.play_circle_outline, color: HyAcademyPalette.accent),
               title: Text((item['title'] ?? 'فيديو').toString()),
-              subtitle: const Text('محفوظ داخل التطبيق بتشفير'),
+              subtitle: Text(kIsWeb
+                  ? 'تم إرساله إلى تنزيلات المتصفح؛ اضغط لإعادة التنزيل'
+                  : 'محفوظ داخل التطبيق بتشفير'),
               trailing: IconButton(
                 tooltip: 'حذف التنزيل',
                 icon:  Icon(Icons.delete_outline, color: HyAcademyPalette.error),
@@ -7413,21 +8000,21 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
 }
 
 class _OfflineVideoPage extends StatefulWidget {
-  final File file;
+  final String filePath;
   final String title;
   final OfflineVideoService offline;
-  const _OfflineVideoPage({required this.file, required this.title, required this.offline});
+  const _OfflineVideoPage({required this.filePath, required this.title, required this.offline});
   @override
   State<_OfflineVideoPage> createState() => _OfflineVideoPageState();
 }
 
 class _OfflineVideoPageState extends State<_OfflineVideoPage> {
-  late final VideoPlayerController _controller = VideoPlayerController.file(widget.file);
+  late final VideoPlayerController _controller = widget.offline.controllerForPlayback(widget.filePath);
 
   @override
   void initState() {
     super.initState();
-    if (!kIsWeb && Platform.isAndroid) {
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security').invokeMethod('secure', {'enabled': true});
     }
     _controller.initialize().then((_) {
@@ -7437,8 +8024,8 @@ class _OfflineVideoPageState extends State<_OfflineVideoPage> {
 
   @override
   void dispose() {
-    _controller.dispose().whenComplete(() => widget.offline.deletePlaybackTemp(widget.file));
-    if (!kIsWeb && Platform.isAndroid) {
+    _controller.dispose().whenComplete(() => widget.offline.deletePlaybackTemp(widget.filePath));
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
       const MethodChannel('hy_academy/video_security').invokeMethod('secure', {'enabled': false});
     }
     super.dispose();
@@ -8144,7 +8731,7 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.68,
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.62,
       ),
       itemCount: _items.length + (_hasMore || _loadError != null ? 1 : 0),
       itemBuilder: (context, index) {
@@ -8171,61 +8758,93 @@ class _PaginatedCoursesGridState extends State<_PaginatedCoursesGrid> {
         final unlockedMap = course['unlockedUsers'] as Map?;
         final userUnlockInfo = unlockedMap?[widget.userUid] ?? unlockedMap?[widget.userName];
         final isUnlocked = isSubscriptionActive(userUnlockInfo);
-        return GestureDetector(
-          onTap: () {
-            if (isUnlocked) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlayerScreen(
-                course: course, isAdmin: widget.isAdmin, userUid: widget.userUid,
-                adminPerms: widget.adminPerms,
-              )));
-            } else {
-              widget.onActivationTap(course);
-            }
-          },
-          child: Container(
-            decoration: BoxDecoration(
-              color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(20),
-              border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5),
-            ),
-            padding: const EdgeInsets.all(10),
-            child: Stack(children: [
-              Column(mainAxisSize: MainAxisSize.min, children: [
-                if ((course['imageUrl'] ?? '').toString().trim().isNotEmpty)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: CachedNetworkImage(
-                      imageUrl: course['imageUrl'].toString(), height: 66,
-                      width: double.infinity, fit: BoxFit.cover,
-                      errorWidget: (_, __, ___) => Icon(Icons.school_rounded, color: HyAcademyPalette.accent, size: 30),
-                    ),
-                  )
-                else
-                  Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                      color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
-                const SizedBox(height: 6),
-                Text(course['title']?.toString() ?? 'مقرر',
-                    style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12, fontWeight: FontWeight.bold),
-                    textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-                if ((course['description'] ?? '').toString().trim().isNotEmpty)
-                  Theme(
-                    data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                    child: ExpansionTile(
-                      tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 4),
-                      dense: true, visualDensity: VisualDensity.compact,
-                      title: Text('عرض النبذة', textAlign: TextAlign.center,
-                          style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
-                      trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
-                      children: [Text(course['description'].toString(), textAlign: TextAlign.center,
-                          maxLines: 4, overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
-                    ),
+        final description = (course['description'] ?? '').toString().trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  if (isUnlocked) {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlayerScreen(
+                      course: course, isAdmin: widget.isAdmin, userUid: widget.userUid,
+                      adminPerms: widget.adminPerms,
+                    )));
+                  } else {
+                    widget.onActivationTap(course);
+                  }
+                },
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: HyAcademyPalette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5),
                   ),
-                Text(course['price']?.toString() ?? '',
-                    style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.w900, fontSize: 11)),
-                if (!isUnlocked) Text('🔒 مقرر مقفل', style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 10)),
-              ]),
-            ]),
-          ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if ((course['imageUrl'] ?? '').toString().trim().isNotEmpty)
+                        SizedBox(
+                          height: 82,
+                          width: double.infinity,
+                          child: CachedNetworkImage(
+                            imageUrl: course['imageUrl'].toString(),
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Center(
+                              child: Icon(Icons.school_rounded, color: HyAcademyPalette.accent, size: 30),
+                            ),
+                          ),
+                        )
+                      else
+                        SizedBox(
+                          height: 82,
+                          child: Center(
+                            child: Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                                color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
+                          ),
+                        ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(9, 8, 9, 7),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(course['title']?.toString() ?? 'مقرر',
+                                style: TextStyle(color: HyAcademyPalette.textPrimary, fontSize: 12, fontWeight: FontWeight.bold),
+                                textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 6),
+                              Text(course['price']?.toString() ?? '',
+                                style: TextStyle(color: HyAcademyPalette.accent, fontWeight: FontWeight.w900, fontSize: 11)),
+                              if (!isUnlocked)
+                                Text('🔒 مقرر مقفل', style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 10)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            if (description.isNotEmpty)
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  title: Text('عرض النبذة', textAlign: TextAlign.center,
+                    style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                  trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
+                  children: [Text(description, textAlign: TextAlign.center,
+                    maxLines: 5, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
+                ),
+              ),
+          ],
         );
       },
       ),
@@ -8496,7 +9115,7 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
       physics: const AlwaysScrollableScrollPhysics(),
       padding: const EdgeInsets.all(16),
       gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.66,
+        crossAxisCount: 2, crossAxisSpacing: 12, mainAxisSpacing: 12, childAspectRatio: 0.62,
       ),
       itemCount: filteredItems.length + (_hasMore || _loadError != null ? 1 : 0),
       itemBuilder: (context, index) {
@@ -8518,51 +9137,92 @@ class _PaginatedTrainingCoursesGridState extends State<_PaginatedTrainingCourses
         final userUnlockInfo = unlockedMap?[widget.userUid] ?? unlockedMap?[widget.userName];
         final isUnlocked = isSubscriptionActive(userUnlockInfo);
         final imageUrl = (course['imageUrl'] ?? '').toString();
-        return GestureDetector(
-          onTap: () {
-            if (isUnlocked) {
-              Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlayerScreen(
-                course: course, isAdmin: widget.isAdmin, userUid: widget.userUid,
-                adminPerms: widget.adminPerms, collection: 'training_courses',
-              )));
-            } else {
-              widget.onActivationTap(course);
-            }
-          },
-          child: Container(
-            decoration: BoxDecoration(color: HyAcademyPalette.surface, borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5)),
-            padding: const EdgeInsets.all(10),
-            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-              if (imageUrl.isNotEmpty)
-                ClipRRect(borderRadius: BorderRadius.circular(12), child: CachedNetworkImage(
-                  imageUrl: imageUrl, height: 65, width: double.infinity, fit: BoxFit.cover,
-                  errorWidget: (_, __, ___) => Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                      color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
-                ))
-              else Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                  color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
-              const SizedBox(height: 6),
-              Text(course['title']?.toString() ?? '', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary),
-                  textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
-              if ((course['description'] ?? '').toString().trim().isNotEmpty)
-                Theme(
-                  data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                  child: ExpansionTile(
-                    tilePadding: EdgeInsets.zero, childrenPadding: const EdgeInsets.only(bottom: 4),
-                    dense: true, visualDensity: VisualDensity.compact,
-                    title: Text('عرض النبذة', textAlign: TextAlign.center,
-                        style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
-                    trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
-                    children: [Text(course['description'].toString(), textAlign: TextAlign.center,
-                        maxLines: 4, overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
+        final description = (course['description'] ?? '').toString().trim();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Expanded(
+              child: GestureDetector(
+                onTap: () {
+                  if (isUnlocked) {
+                    Navigator.push(context, MaterialPageRoute(builder: (_) => CoursePlayerScreen(
+                      course: course, isAdmin: widget.isAdmin, userUid: widget.userUid,
+                      adminPerms: widget.adminPerms, collection: 'training_courses',
+                    )));
+                  } else {
+                    widget.onActivationTap(course);
+                  }
+                },
+                child: Container(
+                  clipBehavior: Clip.antiAlias,
+                  decoration: BoxDecoration(
+                    color: HyAcademyPalette.surface,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, width: 1.5),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (imageUrl.isNotEmpty)
+                        SizedBox(
+                          height: 82,
+                          width: double.infinity,
+                          child: CachedNetworkImage(
+                            imageUrl: imageUrl,
+                            width: double.infinity,
+                            fit: BoxFit.cover,
+                            errorWidget: (_, __, ___) => Center(
+                              child: Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                                  color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
+                            ),
+                          ),
+                        )
+                      else
+                        SizedBox(
+                          height: 82,
+                          child: Center(
+                            child: Icon(isUnlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                                color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.accent, size: 30),
+                          ),
+                        ),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(9, 8, 9, 7),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Text(course['title']?.toString() ?? '',
+                                style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: HyAcademyPalette.textPrimary),
+                                textAlign: TextAlign.center, maxLines: 2, overflow: TextOverflow.ellipsis),
+                              const SizedBox(height: 6),
+                              Text(isUnlocked ? 'مفعلة (صالح 4 أشهر) ✅' : (course['price'] ?? '${course['priceNum'] ?? 25000} ل.س').toString(),
+                                style: TextStyle(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.textMuted, fontSize: 10, fontWeight: FontWeight.bold)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
-              Text(isUnlocked ? 'مفعلة (صالح 4 أشهر) ✅' : (course['price'] ?? '${course['priceNum'] ?? 25000} ل.س').toString(),
-                  style: TextStyle(color: isUnlocked ? HyAcademyPalette.success : HyAcademyPalette.textMuted, fontSize: 10, fontWeight: FontWeight.bold)),
-            ]),
-          ),
+              ),
+            ),
+            if (description.isNotEmpty)
+              Theme(
+                data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+                child: ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  childrenPadding: const EdgeInsets.fromLTRB(6, 0, 6, 6),
+                  dense: true,
+                  visualDensity: VisualDensity.compact,
+                  title: Text('عرض النبذة', textAlign: TextAlign.center,
+                    style: TextStyle(color: HyAcademyPalette.accent, fontSize: 10, fontWeight: FontWeight.bold)),
+                  trailing: Icon(Icons.keyboard_arrow_down, color: HyAcademyPalette.accent, size: 18),
+                  children: [Text(description, textAlign: TextAlign.center,
+                    maxLines: 5, overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: HyAcademyPalette.textSecondary, fontSize: 10))],
+                ),
+              ),
+          ],
         );
       },
                   ),
@@ -8593,22 +9253,40 @@ class _AdminDashboardState extends State<AdminDashboard> {
     String courseId = 'draft',
   }) async {
     try {
-      final picked = await FilePicker.platform.pickFiles(type: FileType.video, allowMultiple: false, withData: false);
+      final picked = await FilePicker.platform.pickFiles(
+        type: FileType.video,
+        allowMultiple: false,
+        withData: false,
+        withReadStream: true,
+      );
       if (picked == null || picked.files.isEmpty) return;
-      final path = picked.files.single.path;
-      if (path == null || path.isEmpty) throw StateError('تعذر قراءة ملف الفيديو');
-      final file = File(path);
+      final pickedFile = picked.files.single;
+      final length = pickedFile.size;
+      if (length <= 0) throw StateError('ملف الفيديو فارغ أو تعذرت قراءة حجمه');
+      if (kIsWeb && pickedFile.bytes == null && pickedFile.readStream == null) {
+        throw StateError('لم يُرجع المتصفح bytes أو Stream للملف. أعد اختيار الفيديو.');
+      }
       final title = (videoTitle ?? '').trim().isNotEmpty
           ? videoTitle!.trim()
-          : picked.files.single.name.replaceAll(RegExp(r'\.[^.]+$'), '');
+          : pickedFile.name.replaceAll(RegExp(r'\.[^.]+$'), '');
       if (!mounted) return;
       final progress = ValueNotifier<double>(0);
       final upload = BunnyStreamService().uploadVideo(
-        file: file,
+        fileName: pickedFile.name,
+        length: length,
+        openRead: () => openPickedFileStream(
+          path: kIsWeb ? null : pickedFile.path,
+          bytes: pickedFile.bytes,
+          readStream: pickedFile.readStream,
+        ),
         title: title,
         section: section,
         courseId: courseId,
-        onProgress: (sent, total) { if (total > 0) progress.value = sent / total; },
+        onProgress: (sent, total) {
+          if (total > 0) {
+            progress.value = (sent / total).clamp(0.0, 1.0).toDouble();
+          }
+        },
       );
       final result = await showDialog<Map<String, dynamic>>(
         context: context, barrierDismissible: false,
@@ -8628,7 +9306,16 @@ class _AdminDashboardState extends State<AdminDashboard> {
               content: ValueListenableBuilder<double>(valueListenable: progress, builder: (_, value, __) => Column(mainAxisSize: MainAxisSize.min, children: [
                 LinearProgressIndicator(value: value > 0 ? value : null), const SizedBox(height: 10),
                 Text('${(value * 100).toStringAsFixed(0)}%', style:  TextStyle(color: HyAcademyPalette.textPrimary)),
-                Text(picked.files.single.name, maxLines: 1, overflow: TextOverflow.ellipsis, style:  TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11)),
+                Directionality(
+                  textDirection: TextDirection.ltr,
+                  child: Text(
+                    picked.files.single.name,
+                    textAlign: TextAlign.left,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(color: HyAcademyPalette.textMuted, fontSize: 11),
+                  ),
+                ),
               ])));
           }),
       );
@@ -8980,22 +9667,25 @@ final _courseTitleController = TextEditingController();
         type: FileType.video,
         allowMultiple: false,
         withData: false,
+        withReadStream: true,
       );
       if (picked == null || picked.files.isEmpty) return;
       final pickedFile = picked.files.single;
-      final path = pickedFile.path;
-      if (path == null || path.isEmpty) throw StateError('تعذر الوصول إلى ملف الفيديو المحدد.');
-      final extension = pickedFile.extension?.toLowerCase() ?? path.split('.').last.toLowerCase();
+      final extension = pickedFile.extension?.toLowerCase() ?? pickedFile.name.split('.').last.toLowerCase();
       if (extension != 'mp4') throw const FormatException('اختر ملف فيديو بصيغة MP4 فقط.');
-      final file = File(path);
-      final length = await file.length();
+      final length = pickedFile.size;
       if (length <= 0) throw StateError('ملف الفيديو فارغ.');
       if (length > _supabaseFreeMaxFileBytes) {
         _showSupabaseFileLimitMessage();
         return;
       }
       if (mounted) setState(() => _isUploadingAdVideo = true);
-      final bytes = await file.readAsBytes();
+      final bytes = await readPickedFileBytes(
+        path: kIsWeb ? null : pickedFile.path,
+        bytes: pickedFile.bytes,
+        readStream: pickedFile.readStream,
+        expectedLength: length,
+      );
       final safeName = pickedFile.name
           .replaceAll(RegExp(r'[^A-Za-z0-9._-]'), '_')
           .replaceAll(RegExp(r'_+'), '_');

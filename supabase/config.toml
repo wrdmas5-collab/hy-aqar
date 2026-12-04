@@ -1,0 +1,4 @@
+project_id = "myyblhbcrfjrvxqseshx"
+
+[functions.bunny-admin]
+verify_jwt = false

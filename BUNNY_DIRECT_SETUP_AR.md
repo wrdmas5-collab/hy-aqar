@@ -1,62 +1,83 @@
-# إعداد Bunny Stream المباشر – بدون Cloud Run
+# ربط Bunny Stream الآمن عبر Supabase Edge Function
 
-## القيم المطلوبة
+## البنية المعتمدة
 
-- Library ID: `828001`
-- CDN Host: `vz-24a7540d-e3b.b-cdn.net`
-- `BUNNY_STREAM_API_KEY`: مفتاح API الخاص بمكتبة Bunny Stream (يتيح عمليات الرفع والحذف).
-- `BUNNY_READ_ONLY_API_KEY`: مفتاح القراءة فقط؛ محفوظ في ملف الإعدادات كمرجع ولا يستخدمه التطبيق حالياً.
-- `BUNNY_CDN_TOKEN_AUTH_KEY`: مفتاح Token Authentication الخاص بالـ Pull Zone المرتبط بالـ CDN. ليس مفتاح Embed View.
+- Firebase Authentication وFirestore يبقيان مسؤولين عن حسابات HY Academy والكورسات والأكواد وصلاحيات الأدمن والمشرفين.
+- Supabase Storage يبقى مسؤولاً عن صور التطبيق وإعلانات MP4 كما هو؛ لا تتطلب هذه الإضافة أي تغيير في Buckets أو سياسات Storage أو روابط الصور.
+- Supabase Edge Function باسم `bunny-admin` تنفذ عمليات Bunny الإدارية فقط.
+- فيديوهات الملف لا تمر عبر Supabase: ينشئ الخادم فيديو Bunny ويصدر تصريح TUS مؤقتاً، ثم يرفع Flutter بايتات الفيديو مباشرة إلى `video.bunnycdn.com/tusupload`.
 
-لا ترسل المفاتيح في المحادثات ولا تضعها في Git. أنشئ ملفاً محلياً باسم `bunny_keys.json` في مجلد المشروع (ولا ترفعه أو تشاركه)، بالمحتوى التالي واستبدل القيم محلياً:
+## الأسرار والإعدادات
 
-```json
-{
-  "BUNNY_STREAM_LIBRARY_ID": "828001",
-  "BUNNY_STREAM_API_KEY": "ضع_مفتاح_Stream_API_هنا",
-  "BUNNY_READ_ONLY_API_KEY": "ضع_مفتاح_Read_Only_API_هنا",
-  "BUNNY_CDN_TOKEN_AUTH_KEY": "ضع_مفتاح_CDN_Token_Authentication_هنا"
-}
+### داخل Supabase → Edge Functions → Secrets
+
+يجب أن يوجد السر التالي:
+
+- `BUNNY_STREAM_API_KEY`: مفتاح Stream API الخاص بمكتبة Bunny نفسها. يبقى على الخادم ولا يُضمَّن في Flutter أو APK أو ملفات Web.
+
+معرّف مكتبة Stream مضبوط افتراضياً في Edge Function على `828001`. يمكن تغييره من أسرار Supabase باستخدام `BUNNY_STREAM_LIBRARY_ID` أو `BUNNY_LIBRARY_ID` دون وضع مفتاح API في التطبيق.
+
+### داخل Flutter
+
+- لا تستخدم `BUNNY_STREAM_API_KEY` ولا تمرره في `--dart-define` أو `--dart-define-from-file`.
+- `BUNNY_CDN_TOKEN_AUTH_KEY` مفتاح مختلف عن Stream API Key؛ تستخدمه النسخة الحالية لتوقيع روابط تشغيل CDN محلياً إذا كانت ميزة Token Authentication مفعّلة. لم تنقله هذه الإضافة إلى الخادم، فلا تحذفه من إعدادات البناء الحالية قبل تنفيذ ترحيل منفصل لتوقيع روابط التشغيل.
+- `BUNNY_STREAM_LIBRARY_ID` لم يعد مطلوباً لتنفيذ الرفع والحذف من Flutter؛ الخادم هو مصدر Library ID لتصاريح TUS.
+
+## إعداد Edge Function
+
+ملف المصدر الموجود في `supabase/functions/bunny-admin/index.ts`.
+
+إعداد الدالة في `supabase/config.toml`:
+
+```toml
+[functions.bunny-admin]
+verify_jwt = false
 ```
 
-ثم شغّل التطبيق من PowerShell:
+يُترك تحقق Supabase JWT الافتراضي معطلاً لهذه الدالة فقط لأن التطبيق يرسل Firebase ID Token في ترويسة `Authorization`. تتحقق الدالة من توقيع Firebase token و`iss` و`aud` عبر Google JWKS، ثم تقرأ سجل `users/{uid}` وسجل المشرف المرتبط من `sub_admins` وتتحقق من الصلاحيات قبل استدعاء Bunny. لا يعني ذلك أن الدالة عامة بلا مصادقة.
+
+العمليات المتاحة:
+
+- `createUpload`: إنشاء سجل الفيديو في Bunny وإرجاع `videoId` و`libraryId` و`expirationTime` و`signature` و`tusEndpoint` لتوقيع TUS مؤقت.
+- `deleteVideo`: حذف الفيديو من Bunny بعد التحقق من الأدمن وصلاحية القسم.
+- `checkVideo`: التحقق من وجود فيديو مسجل في `video_assets` وحالته في Bunny.
+
+صلاحيات المشرف الفرعي المطابقة لكود HY Academy:
+
+- الكورسات الجامعية: `permissions.courses`.
+- دورات سوق العمل: `permissions.trainingCourses`.
+
+الأدمن الأساسي لا يحتاج صلاحية قسم منفصلة. حساب المشرف يجب أن يكون `isActive: true` وأن يتطابق `users/{uid}.subAdminId` مع `sub_admins/{id}.authUid`.
+
+## استدعاء الدالة من Flutter
+
+يستدعي `BunnyStreamService` الدالة بواسطة Supabase Flutter Functions Client، ويرسل Firebase ID Token في `Authorization: Bearer ...`. يضيف Supabase client مفتاحه العام `apikey` تلقائياً. يجب أن يكون Supabase قد تم تهيئته بالفعل في التطبيق.
+
+بعد إنشاء التصريح، يرسل التطبيق ملف الفيديو مباشرة إلى Bunny عبر TUS، مع `AuthorizationSignature` و`AuthorizationExpire` و`VideoId` و`LibraryId` في طلب إنشاء جلسة TUS وكل طلب PATCH. لا تُرسل `BUNNY_STREAM_API_KEY` من التطبيق.
+
+## CORS لرفع الويب
+
+لأن المتصفح يرفع بايتات الملف مباشرة إلى `video.bunnycdn.com`، يجب أن تسمح إعدادات Bunny CORS بطلبات `OPTIONS` و`POST` و`PATCH`، وأن تسمح بعناوين TUS مثل `Tus-Resumable` و`Upload-Length` و`Upload-Metadata` و`Upload-Offset` و`AuthorizationSignature` و`AuthorizationExpire` و`VideoId` و`LibraryId` و`Content-Type`. يجب أيضاً إظهار ترويستي الاستجابة `Location` و`Upload-Offset` للمتصفح.
+
+لا يحتاج رفع TUS من Flutter إلى إرسال `AccessKey`؛ التصريح المؤقت يصدره الخادم.
+
+## ملاحظة بشأن حذف الفيديو
+
+تؤكد الدالة حذف الأصل من Bunny أولاً. بعد نجاحها ينظف Flutter كاش الفيديو المحلي، وسجل `video_assets`، ومرجع المحاضرة في Firestore. لا تعدّل هذه الدالة Supabase Storage أو صور المتجر.
+
+## CDN Token Authentication
+
+`BUNNY_CDN_TOKEN_AUTH_KEY` ليس `BUNNY_STREAM_API_KEY`. تشغيل الفيديو في الخدمة الحالية ما زال يوقّع روابط CDN باستخدام هذا المفتاح من إعداد بناء Flutter. لذلك يظل قابلاً للاستخراج إذا ضُمّن في APK/Web. يمكن نقله إلى Secret Manager في Supabase في مرحلة مستقلة بإضافة إجراء إصدار رابط تشغيل موقّع والتحقق من اشتراك الطالب على الخادم؛ لا تخلط المفتاحين ولا تستبدل أحدهما بالآخر.
+
+## البناء والاختبار
 
 ```powershell
+flutter clean
 flutter pub get
-flutter run --dart-define-from-file=bunny_keys.json
+flutter analyze
+flutter test
+flutter build apk --release
+flutter build web --release
 ```
 
-ولإنشاء APK:
-
-```powershell
-flutter build apk --release --dart-define-from-file=bunny_keys.json
-```
-
-## تنبيه أمني مهم جداً
-
-هذا التصميم يلغي تكلفة وتعقيد Cloud Run، لكنه ليس بمستوى أمان خادم يحتفظ بالأسرار. أي مفتاح أو كلمة مرور يتم تضمينها في تطبيق Flutter يمكن استخراجها من APK بأدوات تحليل التطبيقات، حتى لو كانت في ملف محلي أو dart-define. لذلك لا يمكن ضمان حماية مكتبة Bunny من إساءة استخدام المفتاح مع عدم وجود أي خادم وسيط.
-
-التطبيق يتحقق من جلسة Firebase ومن دور الأدمن في `users/{FirebaseAuth UID}` قبل الرفع والحذف وربط الفيديو، ويتحقق من اشتراك الطالب قبل إصدار رابط التشغيل. هذه فحوصات داخل العميل، ويجب أن تقابلها قواعد Firestore صارمة في Firebase Console. لا تجعل `users`, `video_assets`, `courses`, أو `training_courses` قابلة للكتابة العامة. اسمح بكتابة `video_assets` للأدمن فقط، واسمح بقراءة المستندات اللازمة للمستخدمين المسجلين وفق اشتراكاتهم.
-
-روابط Bunny الموقعة قصيرة العمر (20 دقيقة افتراضياً)، لكن مفتاح التوقيع موجود في التطبيق ويمكن استخراجه؛ لذلك لا تعتبرها حماية مطلقة. يمكن أن يشارك المستخدم رابطاً صالحاً خلال مدة صلاحيته.
-
-إذا كان المفتاح السابق قد أُدرج في نسخة APK أو شاركته سابقاً، دوّره من لوحة Bunny بعد تجهيز النسخة الجديدة.
-
-## تشخيص رفض رفع Bunny (HTTP 400)
-
-يتحقق التطبيق من أن `BUNNY_STREAM_LIBRARY_ID` رقم مكتبة Stream الصحيح، ويمرر `LibraryId` و`VideoId` وبيانات TUS وتوقيع SHA-256. عند رفض إنشاء سجل الفيديو أو جلسة TUS يعرض التطبيق الآن رمز HTTP ونص استجابة Bunny بدلاً من رسالة Dio عامة. تحقق من ساعة الجهاز، ومعرّف المكتبة، وأن المفتاح هو Stream API Key التابع للمكتبة ذاتها. لا تستخدم مفتاح القراءة فقط للرفع أو الحذف.
-
-## ربط الفيديوهات القديمة
-
-يعتمد تشغيل الفيديو على `video_assets/{videoGuid}` لتجنب مسح مجموعتي الكورسات عند كل تشغيل. عند حفظ الكورس من لوحة الأدمن، يعيد التطبيق فهرسة الفيديوهات الموجودة فيه. افتح كل كورس قديم واحفظه من جديد مرة واحدة لربط فيديوهاته. الفيديو غير المفهرس لن يعمل حتى تتم إعادة ربطه.
-
-## ما لا يفعله هذا المشروع تلقائياً
-
-لا يحذف بيانات Firebase أو فيديوهات Bunny القديمة عند تثبيت التطبيق. حذف البيانات السحابية إجراء منفصل وخطر، ويجب تنفيذه بعد نسخة احتياطية وبالتحقق من حساب الأدمن.
-
-
-## حفظ جلسة الدخول واستعادتها
-
-يعتمد التطبيق الآن على جلسة Firebase Authentication الفعلية عند الإقلاع. الطالب الذي لديه جلسة محلية مطابقة يستخدم بياناته المحفوظة لتجنب قراءات Firestore المتكررة؛ أما الأدمن والمشرف فتُراجع صلاحياتهما وحالة تفعيلهما من Firestore عند الإقلاع. تبقى الجلسة عادةً محفوظة بين مرات إغلاق التطبيق وفتحه. أضفنا أيضاً إعداد نسخ احتياطي محدود لملفات SharedPreferences فقط، مع اشتراط التشفير من جهة الجهاز للنسخ السحابي في إصدارات Android المدعومة، حتى يستطيع Android محاولة استعادة جلسة Firebase عند إعادة تثبيت التطبيق أو نقل الجهاز. الإصدارات الأقدم التي لا توفر شرط التشفير لا تنسخ بيانات الجلسة السحابية. نجاح ذلك ليس مضموناً؛ فهو يعتمد على تفعيل النسخ الاحتياطي على الهاتف، وحساب Google، وسياسة الجهاز، ووجود نسخة احتياطية حديثة. إذا لم يستعد Android جلسة Firebase، سيطلب التطبيق تسجيل الدخول مجدداً. الحساب نفسه وبياناته السحابية لا تُحذف عند حذف التطبيق.
-
-المشرف الجديد الذي ينشئه الأدمن من اللوحة يُنشأ له حساب Firebase Authentication مباشرةً من داخل اللوحة عبر Firebase App ثانوي، من دون تسجيل خروج الأدمن ومن دون تخزين كلمة مروره كنص في Firestore. المشرف القديم الذي ما زالت كلمة مروره محفوظة في سجل Firestore يُرحّل عند أول دخول صحيح، ثم يحذف حقل كلمة المرور القديم.
+اختبر أولاً بحساب الأدمن الأساسي: ارفع فيديو صغيراً في كورس جامعي، ثم جرّب فيديو في دورة سوق العمل، ثم اختبر حذف فيديو تجريبي. بعد نجاح الأدمن، اختبر المشرف الفرعي بحساب لديه `courses: true` أو `trainingCourses: true` حسب القسم. لا تستخدم فيديو إنتاجياً للاختبار الأول.

@@ -38,7 +38,7 @@
 ### إعدادات خارج الكود
 
 - رفع إعلان MP4 يستخدم بكيت Supabase الحالي `images`. يجب السماح لنوع MIME `video/mp4` في إعدادات البكيت وسياسات Storage، كما يجب أن يسمح حد حجم البكيت بالملف (حد التطبيق الحالي 50 MB). لا يستطيع كود Flutter تجاوز إعدادات Supabase أو سياسات RLS.
-- رفع Bunny يحتاج `BUNNY_STREAM_API_KEY` الخاص بمكتبة Stream نفسها، وليس مفتاح القراءة فقط، مع `BUNNY_STREAM_LIBRARY_ID`. استجابة Bunny أصبحت ظاهرة للمساعدة في تحديد السبب الفعلي، لكن لا يمكن إثبات قبول المفتاح أو صلاحيات المكتبة دون تجربة رفع حقيقية.
+- كان إصدار هذه الملاحظات يستخدم `BUNNY_STREAM_API_KEY` من إعدادات بناء Flutter. تم استبدال هذا المسار في تحديث حماية Bunny أدناه: المفتاح أصبح في Supabase Edge Function Secrets، ولا يحتاج التطبيق إلى `BUNNY_STREAM_API_KEY` أو `BUNNY_STREAM_LIBRARY_ID` لتنفيذ الرفع والحذف.
 - العارض المدمج يستند إلى Android `PdfRenderer`، لذلك هذه الواجهة المخصصة للقراءة داخل التطبيق مهيأة حالياً لأجهزة Android، وليست عارضاً أصلياً مكافئاً على iOS أو Web.
 
 ### نطاق التخزين المحلي والتحقق
@@ -52,3 +52,97 @@
 - إضافة `super.key` إلى مُنشئ `_PaginatedStoreGrid` حتى يقبل `GlobalKey` المستخدم لإعادة تحميل قائمة المتجر.
 - إحاطة فروع `if (mounted)` بكتل `{}` في معالجة حفظ الإعلان وحذف فيديو Bunny وحذف الكورس، لإزالة ملاحظات `curly_braces_in_flow_control_structures` دون تغيير السلوك.
 - لم تتغير واجهات Firebase أو Bunny أو تنسيقات البيانات ضمن هذا الإصلاح.
+
+## كاش بث الفيديو وتنزيلات الأوفلاين (الإصدار الحالي)
+
+### الملفات المعدلة في هذا التحديث
+
+- `lib/services/progressive_video_cache_service.dart`
+  - إضافة وسيط HTTP محلي يدعم `Range` ويجلب أجزاء MP4 بحجم 1 MiB عند الحاجة فقط.
+  - حفظ كل جزء مرة واحدة وإعادة خدمته محلياً عند إعادة المشاهدة.
+  - ضبط انتهاء الصلاحية على 30 يوماً من أول إنشاء للكاش؛ لا يُمدد التاريخ بسبب المشاهدة المتكررة.
+  - حذف الكاش المنتهي تلقائياً، وإبطاله عند تغير `cacheVersion` أو اختلاف طول الملف/ETag/Last-Modified أو تأكد Bunny من عدم وجوده (404/410).
+  - تجديد رابط CDN مرة واحدة عند 401/403، والتحقق الصارم من `Content-Range` قبل اعتماد الجزء.
+- `lib/services/offline_video_service.dart`
+  - جعل تنزيل الفيديو الكامل قابلاً للاستكمال من آخر `Range`، مع التحقق من بداية النطاق وحجم الملف قبل تشفيره.
+  - تشفير وفك تشفير الفيديو على كتل 1 MiB باستخدام AES-256-GCM بدلاً من تحميل ملف الفيديو الطويل كاملاً إلى الذاكرة؛ مع إبقاء دعم الملفات المشفرة بالتنسيق القديم.
+  - ربط الملف الجزئي المؤقت بإصدار الفيديو حتى لا يُستكمل جزء قديم فوق إصدار جديد.
+  - استخدام HEAD ثم طلب Range صغير لمعرفة طول الفيديو إذا لم يرسل HEAD قيمة Content-Length.
+  - حصر التقدم ضمن الحجم الفعلي، وإبقاء تنزيل الفيديو الكامل مشفراً AES-256-GCM، وتجديد رابط Bunny عند انتهاء توقيعه أثناء التنزيل.
+- `lib/services/bunny_stream_service.dart`
+  - خفض حجم جزء TUS إلى 4 MiB، والتحقق من قراءة الجزء بالحجم المتوقع، وإلزام `Upload-Offset` بأن يساوي نهاية الجزء.
+  - حصر التقدم ضمن 0–100% وإرسال بيانات التوقيع مع كل PATCH، وإظهار معلومات طول الجزء وموضع الرفع في خطأ HTTP 413.
+  - إبطال كاش المشاهدة والتنزيلات المحلية عند حذف الفيديو من لوحة HY Academy.
+- `lib/main.dart`
+  - توجيه مشغّل Android/iOS إلى وسيط الكاش التدريجي، والتحقق من إصدار الفيديو قبل الاستفادة من الكاش.
+  - مراقبة سجل `video_assets` والكورس لإيقاف المشغّل وإزالة النسخ المحلية عند حذف الفيديو أو استبداله أو سحب اشتراك الطالب، مع إعادة فحص قائمة HLS الصغيرة كل دقيقتين أثناء الاتصال لاكتشاف الحذف المباشر من لوحة Bunny.
+  - عند انقطاع الشبكة مؤقتاً، السماح بتشغيل الأجزاء المحفوظة إذا تطابق إصدارها؛ وتبقى الأجزاء غير المحفوظة بحاجة إلى اتصال.
+  - فصل التنزيل الكامل المشفّر عن كاش المشاهدة الجزئي، وتحسين تقدم الرفع وعرض اسم ملف الفيديو باتجاه LTR.
+  - وضع غلاف الكورس بعرض البطاقة ووضع «عرض النبذة» أسفل البطاقة في الشبكتين الجامعية والتدريبية.
+- `android/app/src/main/AndroidManifest.xml` و`android/app/src/main/res/xml/network_security_config.xml`
+  - السماح باتصال HTTP إلى `localhost` فقط للوسيط المحلي مع إبقاء cleartext معطلاً لبقية الوجهات.
+- `ios/Runner/Info.plist`
+  - السماح بالاتصال المحلي إلى وسيط `localhost` في iOS.
+- `PROGRESSIVE_VIDEO_CACHE_SETUP_AR.md`
+  - توثيق إعدادات MP4 Fallback وCache Slicing، وسلوك الكاش وقيوده.
+
+### إعداد Bunny المطلوب
+
+- يجب أن يكون MP4 Fallback مفعلاً قبل رفع الفيديو في Bunny Stream كي يتوفر ملف MP4.
+- يجب تفعيل Cache Slicing في Pull Zone لقبول Range Requests للمحتوى غير المخزّن في CDN.
+- لا يحتاج تعديل الكاش إلى مفاتيح API إضافية. لا تضع مفاتيح Bunny السرية داخل ZIP أو في المحادثة.
+
+### حدود الإبطال
+
+حذف الفيديو من لوحة HY Academy يرسل تغيير Firestore الذي تراقبه شاشة الطالب، فيُبطل الكاش على الأجهزة المتصلة. أما الجهاز غير المتصل فلا يمكنه استقبال إشارة حذف لحظية؛ يكتشف حذف Bunny المباشر عند عودة الاتصال وأول فحص أو طلب لاحق. كما أن دعم MP4/Range يقتصر على Android وiOS في هذا التنفيذ؛ بقية المنصات تستمر عبر HLS.
+
+### التحقق
+
+- فُحصت الملفات المعدلة نصياً، وأُضيفت ضوابط لحجم كل جزء وتطابق النطاق والتقدم.
+- لم يتوفر Flutter/Dart SDK في بيئة إعداد الأرشيف؛ لذلك لم تُشغّل `flutter analyze` أو `flutter test` أو بناء APK. يجب تشغيلها على جهاز Windows بعد فك الضغط.
+
+## تحديث إضافي: توافق Android والويب
+- تمت إضافة واجهات شرطية لقراءة الملفات والتنزيلات وخدمات المستندات والفيديو.
+- على Android تبقى ملفات المنزلات داخل مساحة التطبيق المشفرة، بينما يستخدم الويب تنزيلات المتصفح مع فهرس محلي للمنزلات.
+- لم يعد كود اختيار فيديو Bunny يقرأ `PlatformFile.path` عند التشغيل على الويب؛ يقرأ `readStream` ويحتفظ بمسار bytes كبديل.
+- رفع Bunny يستخدم TUS على أجزاء متتابعة، ولا يفرض `Content-Length` يدوياً في المتصفح.
+- راجع `WEB_ANDROID_COMPATIBILITY_AR.md` لإعدادات CORS وحدود أمان مفتاح Bunny على Web.
+
+
+## إصلاح أخطاء تحليل واختبار توافق الويب/Android
+
+### الملفات المعدلة
+
+- `lib/main.dart`
+  - استبدال `exit(0)` باستدعاء `SystemNavigator.pop()` بعد تأكيد الخروج؛ يمنع استدعاء دالة غير معرّفة داخل `_HomeScreenState` ويحافظ على سلوك إغلاق التطبيق عبر واجهة Flutter.
+- `lib/services/offline_video_service_io.dart`
+  - إعادة `target.path` بدلاً من كائن `File` في المسار الذي يعيد ملفاً مشفراً موجوداً مسبقاً، بما يطابق نوع `Future<String>`.
+- `lib/platform/web_download_service_web.dart`
+  - إزالة `dart:html` واستبداله بـ`package:web` و`dart:js_interop` لإنشاء روابط Blob وتنزيل الملفات وفتح الروابط، بما يتوافق مع واجهات Dart الحديثة ويدعم WebAssembly.
+- `lib/platform/web_download_service.dart`، `lib/platform/file_chunk_reader.dart`، `lib/services/offline_video_service.dart`، `lib/services/offline_document_service.dart`، `lib/services/progressive_video_cache_service.dart`
+  - تبديل محددات الاستيراد الشرطي من `dart.library.html` إلى `dart.library.js_interop` لتوجيه الويب إلى تنفيذاته الحديثة مع إبقاء Android/VM على تنفيذ IO أو Stub.
+- `pubspec.yaml` و`pubspec.lock`
+  - إضافة `web: ^1.1.2` كاعتمادية مباشرة لأن خدمة تنزيل المتصفح تستخدم `package:web` مباشرة.
+
+### التحقق
+
+- تم التأكد من إزالة جميع مراجع `dart:html` و`dart.library.html` من مجلد `lib`.
+- تم التأكد من أن المسار المعاد في `OfflineVideoService.download` هو `String` في فرعي الملف الموجود والملف المكتمل.
+- استُبدل الاستدعاء غير المعروف `exit(0)` بـ`SystemNavigator.pop()`، مع بقاء استيراد `flutter/services.dart` موجوداً.
+- لم تتوفر أداة Flutter/Dart في بيئة تعديل الأرشيف، لذلك لم يتم تشغيل `flutter analyze` أو `flutter test` أو بناء الويب/Android. يجب تنفيذ `flutter pub get` ثم إعادة الاختبار على جهاز Windows.
+
+## حماية مفتاح Bunny وربط Edge Function
+
+- إزالة قراءة `BUNNY_STREAM_API_KEY` من تطبيق Flutter بالكامل؛ لم يعد المفتاح أو ترويسة `AccessKey` يوجدان ضمن خدمة Flutter.
+- نقل إنشاء فيديو Bunny وإصدار تصريح TUS وحذف الفيديو وفحصه إلى Supabase Edge Function باسم `bunny-admin` باستخدام Firebase ID Token.
+- يبقى رفع بايتات الفيديو مباشراً من Android/Web إلى Bunny عبر TUS بالتصريح المؤقت؛ لا تمر ملفات الفيديو عبر Supabase Storage.
+- تصحيح صلاحية المشرف الفرعي لدورات سوق العمل إلى `permissions.trainingCourses` كما تحفظها لوحة HY Academy؛ الجامعي يستخدم `permissions.courses`.
+- إضافة مصدر الدالة إلى `supabase/functions/bunny-admin/index.ts` وإعداد `verify_jwt = false` لهذه الدالة فقط في `supabase/config.toml`؛ التحقق الفعلي من Firebase داخل الدالة.
+- تحديث `BUNNY_DIRECT_SETUP_AR.md` و`WEB_ANDROID_COMPATIBILITY_AR.md`، وإزالة Stream API Key من ملف المثال `bunny_keys.example.json`.
+- لم تتغير إعدادات Supabase Storage أو bucket `images` أو روابط صور المتجر والإعلانات.
+- مفتاح `BUNNY_CDN_TOKEN_AUTH_KEY` منفصل عن Stream API Key، وما زالت خدمة تشغيل الفيديو الحالية تستخدمه محلياً؛ لم يُنقل بعد إلى Edge Function.
+
+
+### إصلاح تعارض اسم User بعد ربط Supabase Bunny
+- في `lib/services/bunny_stream_service.dart` تم تعديل استيراد `supabase_flutter` إلى `hide User` حتى يبقى النوع `User` مأخوذاً من `firebase_auth` فقط.
+- لم تتغير طريقة استدعاء Supabase Edge Functions أو تهيئة Storage الخاصة بالصور.
