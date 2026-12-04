@@ -1,0 +1,14 @@
+{
+  "projects": {
+    "default": "hy-aqar"
+  },
+  "targets": {
+    "hy-aqar": {
+      "hosting": {
+        "web-app": [
+          "hy-academy-web-app"
+        ]
+      }
+    }
+  }
+}
