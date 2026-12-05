@@ -6614,8 +6614,11 @@ class _BunnyCourseVideoPlayerState extends State<BunnyCourseVideoPlayer> {
       _offlineDownloadCancelToken = null;
       if (mounted) {
         setState(() => _downloading = false);
+        final message = error is DioException && error.response?.statusCode == 404
+            ? 'لم يعثر Bunny على ملف MP4 لهذا الفيديو. تحقق من تفعيل MP4 Fallback واكتمال معالجة الفيديو، ثم أعد المحاولة.'
+            : error.toString();
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('فشل التنزيل: $error')),
+          SnackBar(content: Text('فشل التنزيل: $message')),
         );
       }
     }
@@ -8110,13 +8113,47 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
       return;
     }
     if (kIsWeb) {
-      final details = await BunnyStreamService().getPlaybackDetails(
-        item['videoGuid'].toString(),
-        validity: const Duration(hours: 1),
-        format: 'mp4',
-        userUid: widget.userUid,
+      // A web browser does not expose its Downloads folder as readable files
+      // to the hosted application. Explain where the saved MP4 is and only
+      // request a fresh signed URL if the user explicitly wants another copy.
+      final downloadAgain = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('الفيديو محفوظ في تنزيلات المتصفح'),
+          content: const Text(
+            'لتشغيل الفيديو دون إنترنت، افتح ملف MP4 من مجلد التنزيلات في جهازك. لا يستطيع المتصفح قراءة مجلد التنزيلات وتشغيل الملف من داخل HY Academy. هل تريد تنزيل نسخة جديدة؟',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('إغلاق'),
+            ),
+            ElevatedButton(
+              onPressed: () => Navigator.pop(dialogContext, true),
+              child: const Text('إعادة التنزيل'),
+            ),
+          ],
+        ),
       );
-      await web_download.downloadUrl(details.url.toString(), '${(item['title'] ?? 'video').toString()}.mp4');
+      if (downloadAgain != true) return;
+      try {
+        final details = await BunnyStreamService().getPlaybackDetails(
+          item['videoGuid'].toString(),
+          validity: const Duration(hours: 1),
+          format: 'mp4',
+          userUid: widget.userUid,
+        );
+        await web_download.downloadUrl(
+          details.url.toString(),
+          '${(item['title'] ?? 'video').toString()}.mp4',
+        );
+      } catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text('تعذر إعادة تنزيل الفيديو: $error')),
+          );
+        }
+      }
       return;
     }
     final tempPath = await widget.offline.decryptForPlayback(item['filePath'].toString());
@@ -8176,7 +8213,7 @@ class _OfflineCourseVideosScreenState extends State<_OfflineCourseVideosScreen> 
               leading:  Icon(Icons.play_circle_outline, color: HyAcademyPalette.accent),
               title: Text((item['title'] ?? 'فيديو').toString()),
               subtitle: Text(kIsWeb
-                  ? 'تم إرساله إلى تنزيلات المتصفح؛ اضغط لإعادة التنزيل'
+                  ? 'ملف MP4 في تنزيلات المتصفح؛ افتحه من الجهاز للتشغيل دون إنترنت'
                   : 'محفوظ داخل التطبيق بتشفير'),
               trailing: IconButton(
                 tooltip: 'حذف التنزيل',

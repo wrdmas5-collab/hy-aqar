@@ -590,6 +590,119 @@ async function signBunnyDirectoryUrl(
   return `https://${BUNNY_CDN_HOST}/bcdn_token=${token}&${urlData}&expires=${expires}${pathPrefix}${relativePath}`;
 }
 
+/**
+ * Resolve the highest MP4 fallback rendition that actually exists for this
+ * Bunny video. MP4 fallback is generated per-library/per-upload and is not
+ * guaranteed to include play_720p.mp4 for every source resolution.
+ */
+async function resolveMp4PlaybackPath(
+  videoGuid: string,
+  expires: number,
+): Promise<{ path: string; resolution: string }> {
+  assertBunnyConfigured();
+
+  const metadataResponse = await fetch(
+    `https://video.bunnycdn.com/library/${BUNNY_LIBRARY_ID}/videos/${encodeURIComponent(videoGuid)}`,
+    {
+      method: "GET",
+      headers: { AccessKey: BUNNY_API_KEY, Accept: "application/json" },
+      signal: AbortSignal.timeout(10_000),
+    },
+  );
+
+  if (metadataResponse.status === 404) {
+    throw new HttpError(404, "الفيديو غير موجود في مكتبة Bunny.");
+  }
+  if (!metadataResponse.ok) {
+    const details = await readBunnyError(metadataResponse);
+    throw new HttpError(502, `تعذر قراءة دقة الفيديو من Bunny (HTTP ${metadataResponse.status}): ${details}`);
+  }
+
+  let video: Record<string, unknown> = {};
+  try {
+    video = await metadataResponse.json();
+  } catch {
+    throw new HttpError(502, "أعاد Bunny بيانات فيديو غير قابلة للقراءة.");
+  }
+
+  const rawResolutions = video.availableResolutions;
+  const resolutionValues: string[] = Array.isArray(rawResolutions)
+    ? rawResolutions.map((value: unknown) => String(value))
+    : typeof rawResolutions === "string"
+    ? rawResolutions.split(",")
+    : [];
+
+  const candidates = new Set<number>();
+  for (const value of resolutionValues) {
+    const match = value.match(/(\d{3,4})\s*p?/i);
+    const height = match ? Number.parseInt(match[1], 10) : 0;
+    if (height >= 144 && height <= 4320) candidates.add(height);
+  }
+
+  // Some Bunny API responses omit availableResolutions until encoding is
+  // complete. The shorter video dimension is the portrait/landscape-safe
+  // source resolution (e.g. 854x480 and 480x854 are both 480p).
+  if (candidates.size === 0) {
+    const width = Number(video.width ?? 0);
+    const height = Number(video.height ?? 0);
+    if (width <= 0 || height <= 0) {
+      throw new HttpError(409,
+        "لا تزال معالجة الفيديو جارية على Bunny أو لم تُحدّد دقته بعد. انتظر اكتمال المعالجة ثم أعد تنزيله.");
+    }
+    const sourceResolution = Math.min(width, height);
+    for (const quality of [2160, 1440, 1080, 720, 480, 360, 240]) {
+      if (sourceResolution >= quality) candidates.add(quality);
+    }
+  }
+  if (candidates.size === 0) {
+    for (const quality of [1080, 720, 480, 360, 240]) candidates.add(quality);
+  }
+
+  const ordered = [...candidates].sort((a, b) => b - a);
+  for (const quality of ordered) {
+    const resolution = `${quality}p`;
+    const path = `play_${resolution}.mp4`;
+    const url = await signBunnyDirectoryUrl(videoGuid, path, expires);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: "HEAD",
+        signal: AbortSignal.timeout(8_000),
+      });
+    } catch (error) {
+      throw new HttpError(502, `تعذر التحقق من ملف MP4 على Bunny: ${String(error)}`);
+    }
+
+    // A few CDN configurations do not implement HEAD. In that case, request
+    // only the first byte and cancel the response immediately.
+    if (response.status === 405 || response.status === 501) {
+      try {
+        response = await fetch(url, {
+          method: "GET",
+          headers: { Range: "bytes=0-0" },
+          signal: AbortSignal.timeout(8_000),
+        });
+      } catch (error) {
+        throw new HttpError(502, `تعذر التحقق من ملف MP4 على Bunny: ${String(error)}`);
+      }
+      const status = response.status;
+      try { await response.body?.cancel(); } catch { /* no-op */ }
+      if (status === 200 || status === 206) return { path, resolution };
+      if (status === 404) continue;
+      throw new HttpError(502, `تعذر التحقق من ملف MP4 على Bunny (HTTP ${status}).`);
+    }
+
+    if (response.status === 200 || response.status === 206) {
+      return { path, resolution };
+    }
+    if (response.status === 404) continue;
+    throw new HttpError(502, `تعذر التحقق من ملف MP4 على Bunny (HTTP ${response.status}).`);
+  }
+
+  throw new HttpError(409,
+    "لا يوجد ملف MP4 جاهز لهذا الفيديو. تأكد من تفعيل MP4 Fallback في إعدادات مكتبة Bunny قبل رفع الفيديو، وانتظر انتهاء المعالجة. الفيديوهات التي رُفعت قبل تفعيل الخيار قد تحتاج إلى إعادة رفعها بعد تفعيله. تشغيل HLS قد يعمل، لكن التنزيل الكامل دون اتصال يحتاج ملف MP4 موجوداً.");
+}
+
 async function signPlaybackUrl(
   body: any,
   firebaseToken: string,
@@ -699,7 +812,10 @@ async function signPlaybackUrl(
     : 7200;
   const expiresAt = Math.floor(Date.now() / 1000) + validitySeconds;
 
-  const playbackPath = format === "mp4" ? "play_720p.mp4" : "playlist.m3u8";
+  const mp4 = format === "mp4"
+    ? await resolveMp4PlaybackPath(videoGuid, expiresAt)
+    : null;
+  const playbackPath = mp4?.path ?? "playlist.m3u8";
   const [url, hlsCheckUrl] = await Promise.all([
     signBunnyDirectoryUrl(videoGuid, playbackPath, expiresAt),
     signBunnyDirectoryUrl(videoGuid, "playlist.m3u8", expiresAt),
@@ -717,6 +833,7 @@ async function signPlaybackUrl(
     url,
     hlsCheckUrl,
     cacheVersion,
+    mp4Resolution: mp4?.resolution ?? null,
     expiresAt,
     expiresIn: validitySeconds,
   };
