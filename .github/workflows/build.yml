@@ -4,7 +4,7 @@ name: Build HY Academy (Android & iOS)
 on:
   push:
     branches:
-      - main
+      - hy-academy
   workflow_dispatch:
 
 permissions:
